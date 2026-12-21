@@ -1,0 +1,4 @@
+Date,Time,TimeZone,Name,Type,Status,Currency,Gross,Fee,Net,Transaction ID,Reference Txn ID,Balance,Balance Impact
+09/11/2026,12:30:00,CET,Sample Service,PreApproved Payment Bill User Payment,Completed,EUR,-9.99,-0.01,-10.00,TEST-PAYPAL-1,,90.00,Debit
+10/11/2026,09:00:00,CET,,User Initiated Withdrawal,Processing,EUR,-20.00,0.00,-20.00,TEST-PAYPAL-2,,90.00,Debit
+

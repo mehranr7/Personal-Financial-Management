@@ -1,0 +1,5 @@
+Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+Card Payment,Current,2026-11-01 10:00:00,2026-11-01 10:02:00,Sample Grocer,-20.00,0.00,EUR,COMPLETED,980.00
+Card Payment,Current,2026-11-02 10:00:00,,Sample Pending,-5.00,0.00,EUR,PENDING,
+Card Payment,Current,2026-11-03 10:00:00,,Sample Reverted,-10.00,0.00,EUR,REVERTED,
+

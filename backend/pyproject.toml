@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ledgerly-backend"
+version = "0.1.0"
+description = "Local-first personal finance API and import engine"
+requires-python = ">=3.12"
+dependencies = [
+  "accelerate>=1.10,<2",
+  "alembic>=1.14,<2",
+  "bitsandbytes>=0.48,<1",
+  "fastapi>=0.115,<1",
+  "hdbscan>=0.8.40,<1",
+  "pandas>=2.2,<3",
+  "pydantic-settings>=2.7,<3",
+  "python-multipart>=0.0.20,<1",
+  "scikit-learn>=1.7,<2",
+  "sentence-transformers>=5,<6",
+  "sqlalchemy>=2.0.36,<3",
+  "torch>=2.11.0",
+  "transformers>=4.51,<5",
+  "uvicorn[standard]>=0.34,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx>=0.28,<1",
+  "pytest>=8.3,<9",
+  "pytest-cov>=6,<7",
+  "ruff>=0.9,<1",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008", "UP042"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
