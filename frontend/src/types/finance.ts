@@ -353,6 +353,11 @@ export interface MonthlyFinancePlan {
     remaining_income: string | null;
     remaining_expenses: string | null;
     remaining_living: string | null;
+    living_detail?: {
+      through: string | null; latest_booking: string | null; stale?: boolean; days: number; samples: number;
+      low?: string; high?: string; mae?: string;
+      rows: Array<{ path: string[]; method: string; remaining: string; spent: string; tested_months: number; pace_adjusted?: boolean }>;
+    };
     remaining_other?: string;
     baseline_categories?: Array<{ path: string[]; living: boolean; monthly_net: string[]; average_net: string }>;
     income_history?: Record<string, string>;

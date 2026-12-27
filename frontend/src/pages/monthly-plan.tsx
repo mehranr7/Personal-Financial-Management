@@ -225,6 +225,48 @@ function RecordedSpendingGroups({ report }: { report: MonthlyFinancePlan }) {
   });
 }
 
+const methods: Record<string, string> = {
+  Calendar: "Monthly average scaled to days left",
+  "Recent months": "More weight on recent months",
+  Smoothing: "Recent months weighted exponentially",
+  "Typical month": "Median monthly spending, scaled to days left",
+  "Weekday mix": "Typical spend for each remaining weekday",
+  "Shopping pace": "Shopping days and typical basket size, with large purchases capped",
+  "Month pattern": "Typical spending in this part of the month",
+  Blend: "Median of five estimates including pace and weekdays",
+};
+
+function LivingOutlook({ report }: { report: MonthlyFinancePlan }) {
+  const detail = report.forecast.living_detail;
+  if (!detail?.rows.length) return null;
+  return <section className="mt-4 rounded-xl border bg-slate-50 p-4 text-sm">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h3 className="font-semibold">Variable living costs</h3>
+      <span>{detail.days} days estimated · <strong className="text-primary"><Amount value={report.forecast.remaining_living} /></strong></span>
+    </div>
+    <p className="mt-1 text-xs text-muted-foreground">{detail.through
+      ? `Latest booking: ${detail.latest_booking}. Forecast covers the days after ${detail.through}.`
+      : "Full month forecast. No bookings yet."}</p>
+    {detail.stale &&
+      <p className="mt-2 text-xs text-amber-800">A week or more has no bookings. The estimate includes these days. Import recent statements to narrow the gap.</p>}
+    {detail.low && detail.high && detail.mae && <div className="mt-3 rounded-lg border bg-white p-3">
+      Planning range for remaining costs <strong><Money value={detail.low} /> – <Money value={detail.high} /></strong>
+      <p className="mt-1 text-xs text-muted-foreground">Average absolute error across {detail.samples} past months: <Money value={detail.mae} />. The range uses past errors at this point in the month. Actual costs can fall outside it.</p>
+    </div>}
+    <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-x-3 border-b pb-2 text-right text-xs text-muted-foreground">
+      <span className="text-left">Category &amp; method</span><span>Booked</span><span>Expected</span>
+      {detail.rows.map(row => <div key={JSON.stringify(row.path)} className="contents">
+        <div className="pt-3 text-left"><strong className="text-slate-900">{row.path.join(" › ")}</strong>
+          <div className="mt-1">{methods[row.method] ?? row.method}{row.pace_adjusted && " · Adjusted for this month’s pace"} · {row.tested_months} months tested</div>
+        </div>
+        <span className="pt-3"><Money value={row.spent} /></span>
+        <strong className="pt-3 text-primary"><Money value={row.remaining} /></strong>
+      </div>)}
+    </div>
+    <SectionTotal label="Living costs by month end" value={report.assumptions.living_estimate} />
+  </section>;
+}
+
 function NetSpendingDetails({ report, onEdit }: { report: MonthlyFinancePlan; onEdit: () => void }) {
   const [sortByGroup, setSortByGroup] = useState<Partial<Record<"living" | "other", "ascending" | "descending">>>({});
   const { actual, assumptions, forecast } = report;
@@ -248,10 +290,11 @@ function NetSpendingDetails({ report, onEdit }: { report: MonthlyFinancePlan; on
         "Planned one-offs": assumptions.planned_one_off,
       }} />
       <SectionTotal label="Total forecast net spending" value={forecast.expenses} />
+      <LivingOutlook report={report} />
       <div className="mt-4 border-t pt-4">
         <h3 className="text-sm font-semibold">Living cost categories</h3>
         <p className="mt-1 text-sm text-muted-foreground">{hasSelection ? selectedPaths.map((path) => path.join(" › ")).join(" · ") || "No categories selected." : "All regular variable categories are selected."}</p>
-        <p className="mt-1 text-sm text-muted-foreground">The estimate uses spending categories seen in at least two covered months. Amazon purchases and historical one-offs are excluded. Booked commitments have their own schedule.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Categories qualify after two covered months, or three separate spending days across last month and this month with spending in both. Amazon purchases, one-offs and linked commitments are excluded.</p>
         {assumptions.living_override != null && <p className="mt-2 text-sm">Manual living expense estimate <Money value={assumptions.living_override} />. The historical amounts below are for comparison.</p>}
       </div>
       <div className="mt-4 border-t pt-4">
@@ -627,7 +670,7 @@ function PlanSettings({ month, report, global = false }: { month: string; report
             <option value="all">All regular variable categories</option><option value="custom">Choose categories</option>
           </Select>
         </div>
-        <p className="text-sm text-muted-foreground">Selected categories need spending in at least two covered months to qualify. Amazon purchases, one-offs and linked commitments are excluded from this estimate.</p>
+        <p className="text-sm text-muted-foreground">Regular categories qualify after two covered months. A new pattern can qualify sooner with spending on three different days across two consecutive months. Amazon purchases, one-offs and linked commitments are excluded.</p>
         <div className="sticky top-16 z-10 rounded-lg border bg-white px-3 py-2 shadow-sm lg:top-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-sm font-medium">Estimated living expenses per month</span>
@@ -635,6 +678,7 @@ function PlanSettings({ month, report, global = false }: { month: string; report
               {previewLookback && historyPreview.isPending ? "Updating…" : <Amount value={historicalEstimate} />}
             </output>
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">Historical monthly average. Open Net spending for the forecast adjusted to the days left and your spending patterns.</p>
           {history && !enoughHistory && selected?.size !== 0 && <p className="mt-1 text-xs text-muted-foreground">
             At least two covered months are needed to estimate regular spending.
           </p>}

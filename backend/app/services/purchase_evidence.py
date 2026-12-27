@@ -13,6 +13,7 @@ from ..taxonomy import (
 
 
 _GROCERS = (
+    ("famila", r"famila"),
     ("ALDI", r"aldi"), ("EDEKA", r"edeka"), ("LIDL", r"lidl"), ("REWE", r"rewe"),
     ("PENNY", r"penny"), ("NETTO", r"netto"), ("KAUFLAND", r"kaufland"),
     ("Caprabo", r"caprabo"), ("Condis", r"condis"), ("Esclat", r"esclat"),
@@ -73,8 +74,8 @@ _RULES = (
     (TRAVEL, "Accommodation", r"hotel|hostal"),
     (DINING, "Cafes", r"cafe|espresso house"),
     (DINING, "Burgers", r"mc\s?donalds?|burger king|five guys|burgers?\s*(?:restaurant|grill|house|bar|(?:and|&|\+|u)\s*(?:noodles?|fries|pizza))"),
-    (DINING, "Döner and kebab", r"doner|doener|kebab|d[ao][.?]ner"),
-    (DINING, "Fast Food", r"kfc|smullers|imbiss|telepizza"),
+    (DINING, "Döner and kebab", r"doner|doener|keba[bp]|d[ao][.?]ner"),
+    (DINING, "Fast Food", r"kfc|smullers|imbiss|telepizza|pommes(?:bude|stand| frites)"),
     (DINING, "Restaurants", r"restaurant|rest(?=\.)|grillhaus|hofbr(?:a|ae)u (?:haus|wirtshaus)"),
     (DINING, "Food Rescue", r"too good to go"),
     (TRAVEL, "Intercity travel", r"flixbus|blablacar|fernverkehr|intercity|ice fahrkarte"),
@@ -252,6 +253,9 @@ def _text_purchase_path(tx: Transaction) -> list[str] | None:
 
     if is_ca_retailer(*fields):
         return ["Expenses", CLOTHING, "Clothing stores", "C&A"]
+    # The standalone German stall label is ambiguous in other languages.
+    if re.fullmatch(r"pommes/[^/]*/[^/]+/DEU?(?:/\d+)?", (tx.ultimate_creditor or "").strip(), re.I):
+        return ["Expenses", DINING, "Fast Food"]
     if tx.ultimate_creditor and _CARD_ACCEPTOR.fullmatch(tx.ultimate_creditor.strip()):
         _, _, city, country, *_ = tx.ultimate_creditor.strip().split("/")
         if city.strip() and creditor in {"metro " + _fold(city.strip()), _fold(city.strip()) + " metro"}:

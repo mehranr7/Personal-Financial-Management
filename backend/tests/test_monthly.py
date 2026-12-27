@@ -159,6 +159,81 @@ def test_future_month_uses_regular_living_categories_and_excludes_one_offs():
         assert defaults.spending_lookback_months == 2
 
 
+def test_automatic_living_remainder_survives_overspending_and_respects_manual_amount():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        category = Category(name=GROCERIES, parent=Category(name="Expenses"))
+        account = Account(name="Test", institution=Institution.SPARKASSE, external_id="example")
+        db.add_all([category, account])
+        db.flush()
+        defaults = MonthlyForecastDefaults(id=1, living_category_ids=[category.id], spending_lookback_months=2)
+        db.add(defaults)
+        for month, amount in [(2, 120), (3, 180), (4, 200)]:
+            db.add(MonthlyPlan(month=date(2025, month, 1), coverage_confirmed=month < 4))
+            db.add(Transaction(account=account, category=category, import_batch_id="batch",
+                               source_uid=str(month), source_hash=str(month), amount=Decimal(-amount),
+                               posting_date=date(2025, month, 15), original_description="Market",
+                               status=TransactionStatus.BOOKED, is_finalized=True,
+                               transaction_type=TransactionType.EXPENSE))
+        db.flush()
+        start = date(2025, 4, 1)
+        def report(day):
+            return month_report(db, start, date(2025, 4, day), private=True)
+        assert Decimal(report(1)["forecast"]["remaining_living"]) == 150
+        data = report(15)
+        assert Decimal(data["forecast"]["remaining_living"]) == 75
+        assert Decimal(data["forecast"]["expenses"]) == 275
+        assert Decimal(data["assumptions"]["living_estimate"]) == 275
+        assert "low" not in data["forecast"]["living_detail"]
+        assert report(25)["forecast"]["living_detail"]["days"] == 15
+        defaults.living_override = Decimal(240)
+        assert Decimal(report(15)["forecast"]["remaining_living"]) == 40
+        assert "living_detail" not in report(15)["forecast"]
+
+
+def test_new_routine_counts_distinct_days_and_never_uses_later_bookings():
+    from app.services.living_forecast import regular_activity
+    prev, now = date(2025, 12, 1), date(2026, 1, 1)
+    series = {prev: {12: 9}, now: {3: 6, 10: 0, 20: 3}}
+    assert not regular_activity(series, [prev], now, 19)
+    assert regular_activity(series, [prev], now, 20)
+    earlier = date(2025, 11, 1)
+    series[earlier] = {1: 5}
+    assert not regular_activity(series, [earlier], now, 20)
+    assert regular_activity(series, [earlier, prev], now, 0)
+
+
+def test_current_pace_ignores_future_spending_and_limits_spikes():
+    from app.services.living_forecast import adjust_pace
+    prev, now = date(2025, 4, 1), date(2025, 5, 1)
+    series = {prev: {1: 5, 4: 5, 9: 5}, now: {7: 1000, 25: 100}}
+    assert adjust_pace(10, now, 7, [prev], series) == 10
+    assert adjust_pace(10, now, 15, [prev], series) == 12
+    series[now] = {1: 1}
+    assert 0 < adjust_pace(10, now, 15, [prev], series) < 10
+
+
+def test_walk_forward_rewards_consistent_early_purchases_without_seeing_future_days():
+    from collections import defaultdict
+    from app.services.living_forecast import forecast_living
+
+    covered = [date(2025, m, 1) for m in range(1, 11)]
+    month = date(2025, 11, 1)
+    key = ("Supplies",)
+    values = defaultdict(dict, {m: {2: 100} for m in covered})
+    def run(day):
+        return forecast_living(month, month.replace(day=day), covered[-2:][::-1],
+                               covered, 2, {key: values}, {key})
+    before = run(15)
+    assert before[0] == 0
+    assert before[1]["rows"][0]["method"] == "Month pattern"
+    assert before[1]["samples"] == 8
+    values[month][25] = 900
+    assert run(15)[0] == before[0]
+    assert run(30)[0] == 0
+
+
 def test_rent_suggestion_uses_latest_amount_and_defaults_to_no_end():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)

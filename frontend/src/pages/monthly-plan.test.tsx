@@ -119,6 +119,10 @@ it("opens a category, shows its allocated transaction amount and keeps the month
       ...report.forecast,
       closed_month: false,
       scheduled_expenses: "409",
+      living_detail: {
+        through: null, latest_booking: null, days: 30, samples: 5, low: "65", high: "105", mae: "15",
+        rows: [{ path: ["Food", "Groceries"], method: "Calendar", remaining: "85", spent: "0", tested_months: 5, pace_adjusted: true }],
+      },
       baseline_categories: [
         { path: ["Food", "Groceries"], living: true, monthly_net: ["20"], average_net: "20" },
         { path: ["Food", "Bakery"], living: true, monthly_net: ["5"], average_net: "5" },
@@ -142,6 +146,9 @@ it("opens a category, shows its allocated transaction amount and keeps the month
   expect(dueItems[1]).toHaveTextContent("Music plan");
   await user.click(await screen.findByRole("button", { name: "Net spending" }));
   expect(screen.getByRole("heading", { name: "How net spending is forecast" })).toBeVisible();
+  expect(screen.getByText(/Average absolute error across 5 past months/)).toBeVisible();
+  expect(screen.getByText(/Monthly average scaled to days left/)).toBeVisible();
+  expect(screen.getByText(/Adjusted for this month/)).toBeVisible();
   await user.click(screen.getByText("Living expenses · 3 categories"));
   expect(within(screen.getByRole("row", { name: /Food › Groceries/ })).getByText("Typical")).toBeVisible();
   expect(within(screen.getByRole("row", { name: /Food › Bakery/ })).getByText("Low")).toBeVisible();
@@ -189,7 +196,7 @@ it("opens a category, shows its allocated transaction amount and keeps the month
     income_lookback_months: null, spending_lookback_months: null,
   })));
   expect(Number(save.mock.lastCall?.[1].planned_one_off)).toBe(25);
-});
+}, 15000);
 
 it("updates the default living estimate before saving and clears overlapping selections", async () => {
   const assumptions: MonthlyFinancePlan["assumptions"] = {

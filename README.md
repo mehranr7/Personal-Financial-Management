@@ -153,6 +153,36 @@ Defaults work without any environment file. For overrides, copy the root
 
 If raw preservation is enabled, use an encrypted, access-controlled disk.
 
+### Forecasting variable living costs
+
+Open **Monthly cash flow → Net spending** to see expected spending by category,
+the latest booking and the method used. The settings preview shows the selected
+historical average. A manual monthly amount takes precedence and is reduced by
+recorded living costs. Automatic forecasts add an estimate for the remaining
+days to the amount already booked, even after an unusually expensive start.
+
+A category is regular after positive net spending in two covered months.
+A new routine can also qualify when the previous covered calendar month
+and the current month both have spending across at least three distinct
+days in total. Multiple charges on one date count as one day. After the
+first third of the month, categories with at least three prior shopping
+days use the observed pace alongside the historical estimate. This caps
+the influence of an unusually large shopping day on the projection only.
+
+The default estimate scales the historical average to the days left. The app
+also tests recent weighting, smoothing, medians, weekday patterns, shopping
+frequency and basket size, timing within the month, and a blend. It replays
+earlier months in order using up to twelve months of history and the current
+category assignments. The chosen lookback limits each forecast's training data.
+Alternatives need at least four comparisons, consistent category improvements
+and lower total error on earlier forecasts. The displayed range uses the
+historical spread of absolute errors. It cannot guarantee a spending limit.
+
+Import all accounts regularly. A month without bookings gets a full-month
+forecast. A gap of at least seven days since the latest booking is treated as
+potentially missing data and included in the projection. Shorter gaps are
+treated as days without activity. Missing imports can affect the estimate.
+
 ### How categorization works on a new installation
 
 Imports and **Run local classification** work without a trained checkpoint.

@@ -325,7 +325,9 @@ def insights(db, month, today):
             "living",
             "Living expenses",
             f"{eur(actual['living'])} spent on everyday costs. Monthly estimate: {eur(assumptions['living_estimate'])}. Still expected: {eur(forecast['remaining_living'])}.",
-            "Selected regular categories, excluding matched commitments and one-offs. Only the unused estimate is added to the forecast.",
+            ("Only the unused part of your manual estimate is added."
+             if assumptions.get("living_override") is not None else
+             "The forecast estimates remaining days separately for regular living costs. Linked commitments and one-offs are excluded."),
             living,
             confidence="Estimate",
             impact=D(actual["living"]),

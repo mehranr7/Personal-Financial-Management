@@ -14,6 +14,7 @@ from ..models import TransactionType as Kind
 from ..taxonomy import DINING, EXPENSE_GROUPS, GROCERIES, HOME, RENT
 from .account_balances import portfolio_balance
 from .cashback import cashback_rows
+from .living_forecast import forecast_living, regular_activity
 
 ZERO = Decimal(0)
 LIVING_COST_DEFAULT_PATHS = (
@@ -409,17 +410,16 @@ def month_report(
         # Measure the spending purpose across months, allowing shops within that purpose to vary.
         return tuple(node.id for node in path[:3]) if len(path) >= 2 and path[0].name == "Expenses" else ()
 
-    active_months = defaultdict(set)
-    for key in support_months:
-        branch_net = defaultdict(Decimal)
+    activity = defaultdict(lambda: defaultdict(lambda: defaultdict(Decimal)))
+    for key in [*support_months, month]:
         for tx in allocations[key]:
             if tx.id not in recurring_ids and tx.id not in one_off_ids:
                 for category, amount in spending_parts(tx):
-                    branch_net[spending_branch(category_path(category, categories))] += amount
-        for branch, amount in branch_net.items():
-            if branch and amount > 0:
-                active_months[branch].add(key)
-    regular_branches = {branch for branch, months in active_months.items() if len(months) >= 2}
+                    branch = spending_branch(category_path(category, categories))
+                    if branch:
+                        activity[branch][key][tx.posting_date.day] += amount
+    regular_branches = {branch for branch, values in activity.items()
+                        if regular_activity(values, support_months, month, 31)}
     included = set(category_ids) if category_ids is not None else None
     baseline_allocations = defaultdict(Decimal)
 
@@ -547,6 +547,31 @@ def month_report(
         if living_estimate is not None
         else None
     )
+    living_detail = None
+    if not past and living_override is None and living_baseline is not None and history and regular_branches:
+        covered, _ = baseline(12)
+        series = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
+        for key in set(covered) | set(history) | {month}:
+            for tx in allocations[key]:
+                if tx.id in recurring_ids or tx.id in one_off_ids:
+                    continue
+                for category, amount in spending_parts(tx):
+                    path = category_path(category, categories)
+                    if selected_living(path) and spending_branch(path):
+                        branch = tuple(c.name for c in path[1:3])
+                        series[branch][key][tx.posting_date.day] += float(amount)
+        active = {tuple(categories[c].name for c in branch[1:]) for branch in regular_branches}
+        latest = max((tx.posting_date for tx in actual_rows), default=None)
+        # A short gap can just mean no purchases. After a full week without
+        # any bookings, include the unobserved days until the next import.
+        through = today if latest and (today - latest).days < 7 else latest
+        if series and (included is None or included):
+            extra_living, living_detail = forecast_living(
+                month, through, history, covered, spending_window, series, active,
+            )
+            living_estimate = actual_living + extra_living
+            living_detail["latest_booking"] = latest.isoformat() if latest else None
+            living_detail["stale"] = bool(through and through < today)
     expected_income = (
         actual_income
         if past
@@ -676,6 +701,7 @@ def month_report(
             "remaining_cashback": _money(expected_cashback),
             **({"cashbacks": bonuses} if private or include_commitment_names else {}),
             "remaining_living": _money(ZERO if past else extra_living),
+            **({"living_detail": living_detail} if private and living_detail else {}),
             "remaining_other": _money(ZERO),
             "due": sorted(due_rows, key=lambda row: row["due"]) if not past else [],
             "matched": sorted(matched_rows, key=lambda row: row["due"]),

@@ -706,6 +706,10 @@ def test_new_merchants_without_private_aliases(monkeypatch, tmp_path):
         ))
 
     assert classify("7210 Orchid") is None
+    assert classify("DANKE FAMILA//Example/DE")[1:3] == [GROCERIES, "Supermarkets"]
+    assert classify("Garden Kebap")[1:3] == [DINING, "Fast Food"]
+    assert classify("Pommes/Main Street/Testville/DEU")[1:3] == [DINING, "Fast Food"]
+    assert classify("Pommes/Place/Testville/FR") is None
     assert classify("Orchid", "7210") == ["Expenses", HOME, "Laundry"]
     assert classify("Hotel Orchid", "5411") is None
     assert classify("KiK") is None and classify("Woolworth") is None
