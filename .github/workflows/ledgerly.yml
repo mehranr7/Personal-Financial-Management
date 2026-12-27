@@ -14,10 +14,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: Check committed files before packaging
@@ -28,7 +28,7 @@ jobs:
           python -m pip install uv==0.11.23
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           uv run --locked --extra dev --python 3.13 python -m pytest
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
@@ -41,12 +41,16 @@ jobs:
         working-directory: frontend
       - name: Package the exact tested commit
         run: git archive --format=zip --prefix=Ledgerly/ --output=Ledgerly-source.zip HEAD
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Ledgerly-${{ github.sha }}
           path: Ledgerly-source.zip
           retention-days: 7
           if-no-files-found: error
+      - name: Explain artifact-only runs
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/v')
+        run: |
+          'ZIP available in Artifacts. To publish a GitHub Release, push a new v-prefixed tag on the tested commit.' >> $env:GITHUB_STEP_SUMMARY
 
   release:
     needs: check
@@ -55,7 +59,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: Ledgerly-${{ github.sha }}
       - name: Publish the tested archive
