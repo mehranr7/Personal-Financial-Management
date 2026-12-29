@@ -50,7 +50,7 @@ jobs:
           rustup target add aarch64-linux-android
           npm run build:companion
           npm run native:icons
-          npx --no-install tauri android init --ci --skip-targets-install
+          npm run tauri -- android init --ci --skip-targets-install
           npm run native:android
       - uses: actions/upload-artifact@v6
         with:

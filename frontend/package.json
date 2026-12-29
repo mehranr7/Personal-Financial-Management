@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "tauri": "tauri",
     "native:icons": "tauri icon companion-icon.svg",
     "native:desktop": "npm run native:icons && tauri build --no-bundle",
     "native:android": "npm run native:icons && tauri android build --apk --debug --target aarch64",
