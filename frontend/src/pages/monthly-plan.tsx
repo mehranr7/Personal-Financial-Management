@@ -573,6 +573,21 @@ function PlanSettings({ month, report, global = false }: { month: string; report
   const historicalEstimate = selected?.size === 0 ? "0"
     : baselineMonths && enoughHistory && selectedTotal != null ? (selectedTotal / baselineMonths).toFixed(4) : null;
   const manualLiving = draft.inherit_living_override ? defaults?.living_override : draft.living_override;
+  const previewInput = {
+    month, defaults: global, window: spendingWindow, override: manualLiving ?? null,
+    category_ids: selectedIds === null ? null : [...(selectedIds ?? [])].sort(),
+  };
+  const validPreview = Number.isInteger(spendingWindow) && spendingWindow >= 1 && spendingWindow <= 12 &&
+    manualLiving !== "" && (manualLiving == null || Number(manualLiving) >= 0);
+  const livingQuery = useQuery({
+    queryKey: ["monthly-plan", scope, "living-preview", previewInput],
+    queryFn: ({signal}) => api.livingPreview(previewInput, signal),
+    enabled: validPreview, retry: false,
+  });
+  const preview = livingQuery.data;
+  const comparison = preview?.comparison;
+  const suggested = comparison?.scores.find(x => x.window === comparison.recommended);
+  const currentScore = comparison?.scores.find(x => x.window === spendingWindow);
   const usesDefaults = draft.inherit_income_override && draft.inherit_living_override &&
     draft.inherit_living_categories && draft.income_lookback_months == null && draft.spending_lookback_months == null;
   const save = useMutation({
@@ -678,7 +693,25 @@ function PlanSettings({ month, report, global = false }: { month: string; report
               {previewLookback && historyPreview.isPending ? "Updating…" : <Amount value={historicalEstimate} />}
             </output>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">Historical monthly average. Open Net spending for the forecast adjusted to the days left and your spending patterns.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Historical average for the selected categories · {baselineMonths} covered months</p>
+          <div className="mt-2 border-t pt-2 text-sm" aria-live="polite">
+            {!validPreview ? "Enter a valid amount and lookback." : livingQuery.isError ? "Could not load the month preview."
+              : !preview ? "Updating month preview…" : <>
+                <div className="flex flex-wrap justify-between gap-2 font-semibold text-primary">
+                  <span>{preview.closed ? "Recorded" : "Projected"} · {month}</span>
+                  <Amount value={preview.total} />
+                </div>
+                {!preview.closed && <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs">
+                  <span>Booked <Amount value={preview.booked} /></span>
+                  <span>Still expected <Amount value={preview.remaining} /></span>
+                </div>}
+                {preview.following && <div className="mt-2 flex flex-wrap justify-between gap-2 rounded-lg bg-teal-50 px-2 py-1.5 font-semibold text-teal-900">
+                  <span>Next month at these defaults · {preview.following.month}</span>
+                  <Amount value={preview.following.total} />
+                </div>}
+                {preview.detail?.stale && <p className="mt-1 text-xs text-amber-800">Latest booking {preview.detail.latest_booking}. Unobserved days are estimated.</p>}
+              </>}
+          </div>
           {history && !enoughHistory && selected?.size !== 0 && <p className="mt-1 text-xs text-muted-foreground">
             At least two covered months are needed to estimate regular spending.
           </p>}
@@ -686,6 +719,36 @@ function PlanSettings({ month, report, global = false }: { month: string; report
             Your forecast uses the manual amount of <Money value={manualLiving} />.
           </p>}
         </div>
+        {preview && !preview.closed && manualLiving == null && comparison && currentScore && (
+          <div className="rounded-xl border bg-slate-50 p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>Monthly accuracy · {comparison.months.length} past months</strong>
+              {suggested && <Button type="button" size="sm" variant="outline" onClick={() => update({spending_lookback_months: suggested.window})}>
+                Try {suggested.window} {suggested.window === 1 ? "month" : "months"}
+              </Button>}
+            </div>
+            <p className="mt-1">Average error with your lookback <strong><Money value={currentScore.mae} /></strong>
+              {suggested && <> · With {suggested.window} {suggested.window === 1 ? "month" : "months"} <strong className="text-primary"><Money value={suggested.mae} /></strong></>}.
+            </p>
+            <details className="mt-2 text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-semibold text-primary">Compare lookback periods</summary>
+              <p className="my-2">Start-of-month averages compared with actual spending in the selected categories. Each estimate uses only earlier covered months, up to its lookback. Smaller errors are better. Changes apply after saving.</p>
+              {comparison.scores.map(s => <div key={s.window} className="flex justify-between border-t py-1">
+                <span>{s.window} {s.window === 1 ? "month" : "months"}{s.window === spendingWindow && " · selected"}</span><Money value={s.mae} />
+              </div>)}
+              {!!comparison.impact?.length && <>
+                <h4 className="mt-4 font-semibold text-foreground">Which categories help?</h4>
+                <p className="my-2">Change in average monthly error if we skip one forecast but keep its actual costs. Small differences may be chance.</p>
+                {comparison.impact.map(row => <div key={row.path.join("/")} className="flex justify-between gap-2 border-t py-1.5">
+                  <span>{row.path.join(" › ")}</span>
+                  <span className="shrink-0 font-medium">{Number(row.delta) === 0 ? "No change" : <>
+                    <Money value={Math.abs(Number(row.delta))} /> {Number(row.delta) > 0 ? "more error" : "less error"}
+                  </>}</span>
+                </div>)}
+              </>}
+            </details>
+          </div>
+        )}
         {!draft.inherit_living_categories && draft.living_category_ids !== null && <LivingCategories
           selected={draft.living_category_ids ?? []}
           categoryTotals={categoryTotals}

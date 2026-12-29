@@ -686,15 +686,78 @@ def test_local_learning_on_new_import_and_button(monkeypatch, tmp_path):
         third = add(3)
         assert third.classification_source == "local_correction"
         assert third.category_id == category.id
-        assert not add(4, "-8.50").category_id
+        fourth = add(4, "-8.50")
+        assert not fourth.category_id
         assert not add(5, account="wallet").category_id
         assert classify_with_local_model(db)["learned"] == 1
+        fourth.category, fourth.classification_source = category, "manual"
+        db.commit()
+        within = add(6, "-7.25")
+        assert within.classification_evidence["match"] == "range"
+        assert within.category_id == category.id
+        assert not add(7, "-12.00").category_id
+        assert not add(8, "-7.25", account="wallet").category_id
+        assert classify_with_local_model(db)["learned"] == 2
         second.category = ensure_category_path(db, ["Expenses", DINING])
         db.commit()
         classify_with_local_model(db)
         assert first.category_id == category.id and second.category.name == DINING
         assert third.needs_review and not third.category_id
+        assert within.needs_review and not within.category_id
         assert any(r.status == ReviewStatus.OPEN for r in third.reviews)
+
+
+def test_housing_default_review_and_manual_protection(monkeypatch):
+    from fastapi import HTTPException
+    from app.api import CategoryDecision, classify_with_local_model, decide_category
+    from app.services.category_review import category_reviews
+    monkeypatch.setattr(get_settings(), "classification_mode", "local_ml")
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine, autoflush=False) as db:
+        def add(day, description):
+            item = NormalizedTransaction(
+                institution=Institution.REVOLUT, format_key="revolut", account_external_id="account",
+                account_name="Checking", source_uid=str(day), posting_date=date(2025, 2, day),
+                counterparty="Orchid Properties", description=description,
+                amount=Decimal("-80"), currency="EUR", status=TransactionStatus.BOOKED,
+                transaction_type=TransactionType.EXPENSE,
+            )
+            parsed = ParsedImport("revolut", Institution.REVOLUT, [item])
+            preview = create_preview(db, [("sample.csv", str(day), parsed)])
+            confirm_batch(db, preview["batch_id"])
+            return db.scalar(select(Transaction).where(Transaction.posting_date == item.posting_date))
+
+        deposit = add(1, "Rental deposit")
+        default = deposit.category
+        deposit.merchant.default_category = default
+        db.commit()
+        rent = add(2, "Miete Februar")
+        assert rent.merchant_id == deposit.merchant_id
+        assert rent.category.name == RENT and deposit.category.name == RENTAL_DEPOSIT
+        rent.category, rent.classification_source = default, "merchant_profile"
+        db.commit()
+        classify_with_local_model(db)
+        assert rent.category.name == RENT
+        rent.category, rent.classification_source = default, "manual"
+        db.commit()
+        classify_with_local_model(db)
+        assert rent.category == default
+        item = next(x for x in category_reviews(db) if x["id"] == rent.id)
+        decision = CategoryDecision(current=item["current"], suggested=item["suggested"], apply=True)
+        decide_category(rent.id, decision, db)
+        assert rent.category.name == RENT and rent.classification_source == "manual"
+        with pytest.raises(HTTPException) as stale:
+            decide_category(rent.id, decision, db)
+        assert stale.value.status_code == 409
+        assert deposit.category == default
+        rent.category, rent.classification_source = default, "merchant_profile"
+        db.commit()
+        decide_category(rent.id, decision.model_copy(update={"apply": False}), db)
+        db.commit()
+        classify_with_local_model(db)
+        assert rent.category == default
+        assert not any(x["id"] == rent.id for x in category_reviews(db))
 
 
 def test_new_merchants_without_private_aliases(monkeypatch, tmp_path):
@@ -706,6 +769,10 @@ def test_new_merchants_without_private_aliases(monkeypatch, tmp_path):
         ))
 
     assert classify("7210 Orchid") is None
+    for label in ("Ullrich Fil. 876//Example/DE", "HIT Supermarkt", "Globus Markthalle", "tegut", "Marktkauf"):
+        assert classify(label)[1:3] == [GROCERIES, "Supermarkets"]
+    for label in ("Ullrich GmbH", "Ullrich Fil. 876//Example/FR", "Hit Records", "Globus Baumarkt"):
+        assert classify(label) is None
     assert classify("DANKE FAMILA//Example/DE")[1:3] == [GROCERIES, "Supermarkets"]
     assert classify("Garden Kebap")[1:3] == [DINING, "Fast Food"]
     assert classify("Pommes/Main Street/Testville/DEU")[1:3] == [DINING, "Fast Food"]

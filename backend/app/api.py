@@ -86,6 +86,9 @@ from .services.categorization import (
     merchant_profile,
 )
 from .services.imports import confirm_batch, create_preview
+from .services.category_review import category_reviews
+from .services.purchase_evidence import purchase_path
+from .taxonomy import ensure_category_path
 from .services.monthly import cash_effect as _cash_effect
 from .services.recurring_billing import monthly_billing_series
 from .services.monthly import category_path, commitment_end, month_report, monthly_balance_summary, shift_month, spending_category_group
@@ -437,6 +440,43 @@ def _validate_living_categories(db: Session, category_ids: list[str] | None) -> 
     for category_id in category_ids or []:
         if db.get(Category, category_id) is None:
             raise HTTPException(422, "Unknown living expense category")
+
+
+class LivingPreview(BaseModel):
+    month: str
+    defaults: bool = False
+    category_ids: list[str] | None
+    override: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    window: int = Field(ge=1, le=12)
+
+
+@router.post("/forecast-settings/living-preview")
+def preview_living(payload: LivingPreview, db: Db) -> dict[str, Any]:
+    _validate_living_categories(db, payload.category_ids)
+    today = date.today()
+    start = _month_start(payload.month)
+    report = month_report(
+        db, start, today, private=True,
+        spending_lookback_months=payload.window, living_preview=payload.model_dump(),
+    )
+    forecast = report["forecast"]
+    spent = Decimal(report["actual"]["living"])
+    remaining = forecast["remaining_living"]
+    following = None
+    if payload.defaults and start == today.replace(day=1):
+        upcoming = month_report(
+            db, shift_month(start, 1), today, use_defaults=True,
+            spending_lookback_months=payload.window, living_preview=payload.model_dump(),
+        )
+        following = {"month": upcoming["month"], "total": upcoming["forecast"]["remaining_living"]}
+    return {
+        "following": following,
+        "booked": _money(spent), "remaining": remaining,
+        "total": _money(spent + Decimal(remaining)) if remaining is not None else None,
+        "closed": forecast["closed_month"], "comparison": forecast["window_comparison"],
+        "detail": forecast.get("living_detail"),
+        "months": report["assumptions"]["baseline_months"],
+    }
 
 
 @router.put("/forecast-settings")
@@ -934,6 +974,30 @@ def reclassify_transactions(payload: ReclassifyRequest, db: Db) -> dict[str, int
     return {"updated": updated, "resolved": resolved, "still_review": still_review}
 
 
+class CategoryDecision(BaseModel):
+    current: list[str]
+    suggested: list[str]
+    apply: bool
+
+
+@router.post("/classification/review/{transaction_id}")
+def decide_category(transaction_id: str, decision: CategoryDecision, db: Db):
+    proposal = next((p for p in category_reviews(db) if p["id"] == transaction_id), None)
+    if not proposal or proposal["current"] != decision.current or proposal["suggested"] != decision.suggested:
+        raise HTTPException(409, "This classification changed. Refresh the list before applying.")
+    tx = db.get(Transaction, transaction_id)
+    path = ["Expenses", *proposal["suggested"]]
+    if decision.apply:
+        category = ensure_category_path(db, path)
+        _apply_transaction_update(db, tx, TransactionUpdate(category_id=category.id))
+    else:
+        if tx.category_id and tx.classification_source == "merchant_profile":
+            _apply_transaction_update(db, tx, TransactionUpdate(category_id=tx.category_id))
+        tx.classification_evidence = {**(tx.classification_evidence or {}), "dismissed_path": path}
+    db.flush()
+    return {"updated": decision.apply}
+
+
 @router.get("/classification/merchant-queue")
 def merchant_classification_queue(db: Db, limit: int = Query(30, ge=1, le=100)) -> dict[str, Any]:
     transactions = db.scalars(
@@ -1019,6 +1083,7 @@ def merchant_classification_queue(db: Db, limit: int = Query(30, ge=1, le=100)) 
             }
             for item in ranked
         ],
+        "category_reviews": category_reviews(db) if local_mode else [],
         "review_groups": [
             {"reason": reason, "transaction_count": len(members)}
             for reason, members in sorted(review_groups.items(), key=lambda item: (-len(item[1]), item[0]))
@@ -1063,6 +1128,8 @@ def assign_merchant_category(
             if (
                 transaction.splits or "fully_refunded" in (transaction.tags or [])
                 or (transaction.classification_evidence or {}).get("manual") is True
+                or (category.name in {RENT, RENTAL_DEPOSIT} and
+                    (purchase_path(transaction) or [None, None])[1] in {RENT, RENTAL_DEPOSIT} - {category.name})
             ):
                 continue
             transaction.category = category

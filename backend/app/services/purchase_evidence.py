@@ -13,6 +13,8 @@ from ..taxonomy import (
 
 
 _GROCERS = (
+    ("HIT", r"hit supermarkt|supermarkt ullrich|hit verbrauchermarkt"),
+    ("Globus", r"globus markthalle"), ("Marktkauf", r"marktkauf"), ("tegut", r"tegut"),
     ("famila", r"famila"),
     ("ALDI", r"aldi"), ("EDEKA", r"edeka"), ("LIDL", r"lidl"), ("REWE", r"rewe"),
     ("PENNY", r"penny"), ("NETTO", r"netto"), ("KAUFLAND", r"kaufland"),
@@ -55,7 +57,7 @@ _MCC = {
 _RULES = (
     (TRAVEL, "Car rental", r"car rent(?:al)?|rent a car|pkw[- ]?miete|mietwagen|autovermietung"),
     (TRANSPORT, "Bike rental", r"(?:bicycle|bike) rental|rent a bike|fahrrad[- ]?(?:verleih|miete)"),
-    (RENTAL_DEPOSIT, RENTAL_DEPOSIT, r"mietkaution|wohnungskaution|kaution fur (?:die )?wohnung|(?:rent|rental|tenancy) (?:security )?deposit"),
+    (RENTAL_DEPOSIT, RENTAL_DEPOSIT, r"mietkaution(?:srate)?|wohnungskaution|kaution fur (?:die )?wohnung|(?:rent|rental|tenancy) (?:security )?deposit"),
     (RENT, "Rent", r"miete|rent|monatsmiete|wohnungsmiete|(?:brutto|netto|monats)?(?:kalt|warm)miete|mietzahlung"),
     (FINANCIAL_SERVICES, "Account fees", _BANK_ACCOUNT_FEE_TEXT),
     (HEALTH, HEALTH_INSURANCE, r"mawista|(?:reise)?krankenversicherung|krankenkasse|(?:health|medical) insurance|assurance maladie|seguro medico"),
@@ -65,7 +67,11 @@ _RULES = (
     (DIGITAL, "Mobile plans", r"mobilfunk|mobile plan|prepaid sim"),
     (DIGITAL, "Music Streaming", r"spotify"),
     (FITNESS, "Fitness facilities", r"rsg group|mcfit|john reed fitness"),
-    (LEISURE, "Event Tickets", r"eventim"),
+    (LEISURE, "Event Tickets", r"eventim|concert tickets?|konzertkarten?|theatre tickets?|theaterkarten?"),
+    (LEISURE, "Cinema", r"cinema|kino|kinotickets?|cinemaxx|cineplex|movie tickets?"),
+    (LEISURE, "Attractions", r"freizeitpark|amusement park|theme park|erlebnispark|schaustellerbetrieb"),
+    (LEISURE, "Nightlife", r"nightclub|nachtclub|jazzclub|live music club"),
+    (LEISURE, "Museums and exhibitions", r"art exhibition|exhibition tickets?|ausstellungstickets?"),
     (LEISURE, "Video games", r"steamgames(?:[. ]com)?|steam wallet|store[.]steampowered[.]com"),
     (FITNESS, "Sporting goods", r"decathlon"),
     (EDUCATION, "Tuition and semester fees", r"semesterbeitrag|studiengebuhr|tuition|universitat.*(?:wintersemester|sommersemester)"),
@@ -274,6 +280,10 @@ def _text_purchase_path(tx: Transaction) -> list[str] | None:
     if result := household_retailer_path(identity, identity):
         return result
     grocers = {name for name, pattern in _GROCER_PATTERNS if pattern.search(identity)}
+    # A surname alone is ambiguous. Require a numbered German shop terminal.
+    if re.fullmatch(r"(?:hit\s+)?ullrich\s+fil(?:iale)?\.?\s*\d{2,6}/[^/]*/[^/]+/DEU?",
+                    (tx.ultimate_creditor or "").strip(), re.I):
+        grocers.add("HIT")
     grocery_path = ["Expenses", GROCERIES, "Supermarkets"]
     if len(grocers) == 1:
         grocery_path.extend(grocers)

@@ -14,6 +14,9 @@ afterEach(() => {
 });
 
 it("opens a category, shows its allocated transaction amount and keeps the month in other views", async () => {
+  vi.spyOn(api, "livingPreview").mockResolvedValue({
+    booked: "0", remaining: "25", total: "25", closed: false, months: [], detail: null, comparison: null,
+  });
   const report: MonthlyFinancePlan = {
     month: "2026-10",
     scope: "Finalized EUR entries only",
@@ -199,6 +202,13 @@ it("opens a category, shows its allocated transaction amount and keeps the month
 }, 15000);
 
 it("updates the default living estimate before saving and clears overlapping selections", async () => {
+  const preview = vi.spyOn(api, "livingPreview").mockImplementation(async ({category_ids}) => ({
+    booked: "50", remaining: "24", total: "74", closed: false, months: [], detail: null,
+    following: { month: "2027-01", total: "98" },
+    comparison: category_ids?.length ? {months: ["2026-06","2026-07","2026-08","2026-09"], recommended: 3,
+      impact: [{path: ["Groceries", "Supermarkets"], without: "50", delta: "20"}],
+      scores: [{window: 3, mae: "15"}, {window: 6, mae: "30"}]} : null,
+  }));
   const assumptions: MonthlyFinancePlan["assumptions"] = {
     income_override: null, living_override: null, planned_one_off: "0", coverage_confirmed: false,
     living_category_ids: ["groceries", "supermarkets"], income_lookback_months: 3, spending_lookback_months: 6,
@@ -222,6 +232,11 @@ it("updates the default living estimate before saving and clears overlapping sel
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter><ForecastSettingsPage /></MemoryRouter></QueryClientProvider>);
   const user = userEvent.setup();
+  expect(await screen.findByRole("button", {name: "Try 3 months"})).toBeVisible();
+  await user.click(screen.getByText("Compare lookback periods"));
+  expect(screen.getByText("Groceries › Supermarkets").parentElement).toHaveTextContent(/20,00.*more error/);
+  expect(screen.getByText("Projected · 2026-12").parentElement).toHaveTextContent(/74,00/);
+  expect(screen.getByText(/Next month at these defaults/).parentElement).toHaveTextContent(/98,00/);
   await user.selectOptions(await screen.findByRole("combobox", { name: "Income estimate" }), "manual");
   await user.type(screen.getByLabelText("Income (€)"), "1700");
   const estimate = screen.getByLabelText("Estimated living expenses per month");
@@ -234,6 +249,7 @@ it("updates the default living estimate before saving and clears overlapping sel
   expect(supermarkets).not.toBeChecked();
   await user.click(supermarkets);
   expect(estimate).toHaveTextContent(/100,00/);
+  await waitFor(() => expect(preview.mock.calls.at(-1)?.[0].category_ids).toEqual(["supermarkets"]));
   await user.click(supermarkets);
   expect(estimate).toHaveTextContent(/^0,00/);
   expect(save).not.toHaveBeenCalled();

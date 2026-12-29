@@ -192,6 +192,42 @@ def test_automatic_living_remainder_survives_overspending_and_respects_manual_am
         assert "living_detail" not in report(15)["forecast"]
 
 
+def test_lookback_comparison_uses_only_preceding_months_and_selected_totals():
+    from app.services.living_forecast import compare_windows
+    covered = [date(2025, m, 1) for m in range(1, 10)]
+    amounts = {m: {"daily": Decimal(m.month * 10)} for m in covered}
+    activity = {"daily": {m: {1: Decimal(100)} for m in covered}}
+    assert compare_windows(covered[:5], amounts, activity, 3) is None
+    assert compare_windows(covered, {}, activity, 3) is None
+    result = compare_windows(covered, amounts, activity, 3)
+    scores = {x["window"]: x["mae"] for x in result["scores"]}
+    assert result["recommended"] == 1
+    assert scores[1] == "10.00" and scores[2] == "15.00"
+    assert len(result["months"]) == 7
+    amounts[date(2025, 10, 1)] = {"daily": Decimal(10000)}
+    assert result == compare_windows(covered, amounts, activity, 3)
+
+
+def test_omitting_a_branch_does_not_remove_its_actual_spending():
+    from app.services.living_forecast import compare_windows
+    months = [date(2025, m, 1) for m in range(1, 8)]
+    amounts = {m: {"daily": Decimal(20), "care": Decimal(5)} for m in months}
+    activity = {k: {m: {1: v[k]} for m, v in amounts.items()} for k in ("daily", "care")}
+    scores = compare_windows(months, amounts, activity, 3, {"daily": ["Daily"], "care": ["Care"]})
+    assert [row["delta"] for row in scores["impact"]] == ["20.00", "5.00"]
+
+
+def test_forecast_error_includes_a_missed_new_expense():
+    from collections import defaultdict
+    from app.services.living_forecast import forecast_living
+    months = [date(2025, m, 1) for m in range(1, 7)]
+    series = {("Daily",): defaultdict(dict, {m: {1: 10} for m in months}),
+              ("New",): defaultdict(dict, {months[-1]: {3: 40}})}
+    total, detail = forecast_living(date(2025, 7, 1), None, months[-2:][::-1], months,
+                                    2, series, {("Daily",)})
+    assert total == 10 and detail["mae"] == "10.00"
+
+
 def test_new_routine_counts_distinct_days_and_never_uses_later_bookings():
     from app.services.living_forecast import regular_activity
     prev, now = date(2025, 12, 1), date(2026, 1, 1)

@@ -130,6 +130,13 @@ def test_forecast_defaults_and_independent_month_overrides(client: TestClient) -
 
     saved = client.put("/api/forecast-settings", json=values)
     assert saved.status_code == 200, saved.text
+    preview_input = {"month": "2090-02", "window": 2, "category_ids": []}
+    preview = client.post("/api/forecast-settings/living-preview", json=preview_input)
+    assert preview.status_code == 200 and preview.json()["total"] == "0.0000"
+    manual = client.post("/api/forecast-settings/living-preview", json={**preview_input, "override": "80"})
+    assert manual.json()["total"] == "80.0000"
+    for bad in ({"window": 0}, {"override": -1}, {"category_ids": ["unknown"]}):
+        assert client.post("/api/forecast-settings/living-preview", json={**preview_input, **bad}).status_code == 422
     expected = {**values, "income_override": "1500.0000", "living_override": "350.0000"}
     for month in ("2027-01", "2027-02"):
         assert all(settings(month)[field] == value for field, value in expected.items())

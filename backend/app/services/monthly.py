@@ -14,7 +14,7 @@ from ..models import TransactionType as Kind
 from ..taxonomy import DINING, EXPENSE_GROUPS, GROCERIES, HOME, RENT
 from .account_balances import portfolio_balance
 from .cashback import cashback_rows
-from .living_forecast import forecast_living, regular_activity
+from .living_forecast import compare_windows, forecast_living, regular_activity
 
 ZERO = Decimal(0)
 LIVING_COST_DEFAULT_PATHS = (
@@ -210,6 +210,7 @@ def month_report(
     private: bool = False, spending_lookback_months: int | None = None,
     income_lookback_months: int | None = None, use_defaults: bool = False,
     include_commitment_names: bool = False,
+    living_preview: dict | None = None,
 ) -> dict:
     end = shift_month(month, 1)
     first_history = shift_month(min(month, today.replace(day=1)), -12)
@@ -234,6 +235,8 @@ def month_report(
     living_set = bool(forecast_plan and (forecast_plan.living_override_set or forecast_plan.living_override is not None))
     categories_set = bool(forecast_plan and (forecast_plan.living_categories_set or forecast_plan.living_category_ids is not None))
     category_ids = forecast_plan.living_category_ids if categories_set else default_categories
+    if living_preview is not None:
+        category_ids = living_preview["category_ids"]
     month_income_window = forecast_plan.income_lookback_months if forecast_plan else None
     month_spending_window = forecast_plan.spending_lookback_months if forecast_plan else None
     payments = db.scalars(
@@ -411,16 +414,26 @@ def month_report(
         return tuple(node.id for node in path[:3]) if len(path) >= 2 and path[0].name == "Expenses" else ()
 
     activity = defaultdict(lambda: defaultdict(lambda: defaultdict(Decimal)))
-    for key in [*support_months, month]:
+    covered, _ = baseline(12)
+    included = set(category_ids) if category_ids is not None else None
+    selected_history = defaultdict(lambda: defaultdict(Decimal))
+    activity_months = set(support_months) | {month}
+    if living_preview is not None:
+        activity_months.update(covered)
+    for key in activity_months:
         for tx in allocations[key]:
             if tx.id not in recurring_ids and tx.id not in one_off_ids:
                 for category, amount in spending_parts(tx):
-                    branch = spending_branch(category_path(category, categories))
+                    path = category_path(category, categories)
+                    branch = spending_branch(path)
                     if branch:
                         activity[branch][key][tx.posting_date.day] += amount
+                        if living_preview is not None and key in covered and (
+                            included is None or any(c.id in included for c in path)
+                        ):
+                            selected_history[key][branch] += amount
     regular_branches = {branch for branch, values in activity.items()
                         if regular_activity(values, support_months, month, 31)}
-    included = set(category_ids) if category_ids is not None else None
     baseline_allocations = defaultdict(Decimal)
 
     def eligible_living(tx: Transaction, path: list[Category]) -> bool:
@@ -479,6 +492,8 @@ def month_report(
     other_baseline = sum((other for _, other in historical_spending), ZERO) / len(history) if history else None
     income_override = forecast_plan.income_override if income_set else default_income
     living_override = forecast_plan.living_override if living_set else default_living
+    if living_preview is not None:
+        living_override = living_preview["override"]
     income_estimate = income_override if income_override is not None else income_baseline
     living_estimate = living_override if living_override is not None else living_baseline
     due_rows = []
@@ -549,7 +564,6 @@ def month_report(
     )
     living_detail = None
     if not past and living_override is None and living_baseline is not None and history and regular_branches:
-        covered, _ = baseline(12)
         series = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
         for key in set(covered) | set(history) | {month}:
             for tx in allocations[key]:
@@ -701,6 +715,11 @@ def month_report(
             "remaining_cashback": _money(expected_cashback),
             **({"cashbacks": bonuses} if private or include_commitment_names else {}),
             "remaining_living": _money(ZERO if past else extra_living),
+            **({"window_comparison": compare_windows(
+                covered, selected_history, activity, spending_window,
+                {branch: [categories[c].name for c in branch[1:]]
+                 for rows in selected_history.values() for branch in rows},
+            )} if living_preview is not None and private else {}),
             **({"living_detail": living_detail} if private and living_detail else {}),
             "remaining_other": _money(ZERO),
             "due": sorted(due_rows, key=lambda row: row["due"]) if not past else [],

@@ -19,6 +19,10 @@ it("opens only the spending review group the user selected", async () => {
     mode: "local_ml", status: "not_run", metrics: {}, suggestion_groups: [],
   });
   vi.spyOn(api, "merchantClassificationQueue").mockResolvedValue({
+    category_reviews: [{
+      id: "sample", date: "2025-11-02", merchant: "Example", currency: "EUR", amount: "12",
+      current: ["Home"], suggested: ["Rent"], manual: true, reason: "Verify this payment",
+    }],
     summary: { total: 3, classified: 1, high_confidence: 1, needs_review: 2, coverage_percent: 33.3 },
     items: [],
     review_groups: [
@@ -42,6 +46,11 @@ it("opens only the spending review group the user selected", async () => {
     </QueryClientProvider>,
   );
   const user = userEvent.setup();
+  const decide = vi.spyOn(api, "decideCategory").mockResolvedValue({ updated: true });
+  await user.click(await screen.findByText(/Category checks/));
+  expect(screen.getByText("Verify this payment")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(decide.mock.calls[0]?.[0]).toMatchObject({ id: "sample", apply: true }));
   await user.click(await screen.findByRole("link", { name: /legacy categories to review/i }));
 
   expect(screen.getByRole("heading", { name: "Legacy categories to review" })).toBeVisible();

@@ -48,6 +48,10 @@ export type SpendingReviewReason =
   | "marketplace" | "bank_payment" | "cash" | "named_payee" | "missing_details" | "legacy";
 
 export interface MerchantClassificationQueue {
+  category_reviews?: Array<{
+    id: string; date: string; merchant: string; currency: string; amount: string;
+    current: string[]; suggested: string[]; manual: boolean; reason: string;
+  }>;
   summary: {
     total: number;
     classified: number;

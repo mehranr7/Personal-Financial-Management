@@ -107,6 +107,12 @@ export function CategoriesPage() {
     return result;
   }, [spendingCategories, showEmpty]);
   const divisions = children.get(null) ?? [];
+  const decisions = merchantQueue.data?.category_reviews ?? [];
+  const decide = useMutation({
+    mutationFn: api.decideCategory,
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError: refresh,
+  });
 
   return (
     <div className="page-grid animate-fade-up">
@@ -139,6 +145,29 @@ export function CategoriesPage() {
       {classifyLocally.isPending && <p role="status" className="text-sm text-muted-foreground">Checking existing expenses and applying supported subcategories. The first run may take a moment.</p>}
       {classifyLocally.isError && <ErrorNotice error={classifyLocally.error} title="Couldn’t run local classification" />}
       {classificationResult ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">{classificationResult}</div> : null}
+      {decisions.length > 0 && <Card className="overflow-hidden">
+        <details>
+          <summary className="cursor-pointer bg-slate-50 p-4 font-semibold text-primary">Category checks · {decisions.length}</summary>
+          <p className="p-3 text-sm text-muted-foreground">Apply changes the category for one payment. Keep dismisses the suggestion.</p>
+          {decide.isError && <ErrorNotice error={decide.error} />}
+          <div className="max-h-96 divide-y overflow-y-auto">{decisions.map(item =>
+            <div className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center" key={item.id}>
+              <div className="min-w-0 text-sm">
+                <div className="flex items-center gap-2">
+                  <Link className="truncate font-semibold text-primary hover:underline" to={`/transactions?transaction_id=${item.id}`}>{item.merchant}</Link>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatDate(item.date)}</span>
+                </div>
+                <p className="my-1">{item.current.join(" › ") || "Uncategorized"}{item.manual && " (manual)"} → <strong>{item.suggested.join(" › ")}</strong></p>
+                <p className="text-xs text-muted-foreground">{item.reason}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="mr-auto pr-2 font-semibold"><Money value={item.amount} currency={item.currency} /></span>
+                <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ ...item, apply: false })}>Keep</Button>
+                <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ ...item, apply: true })}>Apply</Button>
+              </div>
+            </div>)}</div>
+        </details>
+      </Card>}
 
       <Card className="overflow-hidden">
         <div className="border-b px-5 py-5">

@@ -155,6 +155,16 @@ If raw preservation is enabled, use an encrypted, access-controlled disk.
 
 ### Forecasting variable living costs
 
+Forecast settings previews unsaved category selections, manual amounts and
+lookback changes locally. Compare the historical average with the current
+projection and next month under these defaults. A saved monthly override can
+change the latter. The current incomplete month is excluded from historical
+averages. The comparison replays start-of-month averages on the same past
+months, including occasional selected spending in the outcome and excluding
+identified one-offs and commitments. It suggests a different window only after
+four comparable months, at least two wins and a reduction in mean absolute
+error of at least 5% and €1. Trying a window does not save it.
+
 Open **Monthly cash flow → Net spending** to see expected spending by category,
 the latest booking and the method used. The settings preview shows the selected
 historical average. A manual monthly amount takes precedence and is reduced by
@@ -192,9 +202,17 @@ merchant category codes (MCC), and confirmed payments. Set
 distinguish local transit from transport abroad. A trained local model can
 refine supported categories. Coverage varies with statement detail and language.
 
+Open **Categories → Category checks** to compare conflicting labels, follow a
+payment link, or review possible subcategories. Apply saves a manual decision
+for one payment. Keep dismisses that suggestion. An explicit rent or rental
+deposit reference can correct the opposite merchant default. Manual choices
+and split allocations remain protected.
+
 For an unidentified merchant, two matching manual category choices on
 different dates can categorize another payment with the same account,
-currency, merchant identity and amount. Conflicting choices block reuse.
+currency, merchant identity and amount. With a consistent subcategory on
+three separate dates and varying prices, the classifier can reuse it within
+the observed price range. Conflicting choices block reuse.
 Run classification again to reconsider earlier automatic matches.
 Marketplace purchases need separate evidence such as an item title.
 Choosing a merchant default explicitly is useful when amounts vary.

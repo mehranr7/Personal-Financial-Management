@@ -99,7 +99,8 @@ def _match_confirmed_occurrences(
             continue
         payment, due, candidate_count = claims[tx_id][0]
         tx = by_id[tx_id]
-        if (candidate_count != 1 or tx.splits or tx.classification_source in _PROTECTED
+        if (candidate_count != 1 or tx.splits or (tx.classification_source in _PROTECTED
+                and not housing_conflict(tx, purchase_path(tx)))
                 or (tx.classification_evidence or {}).get("manual") is True):
             continue
         settings = payment.metadata_json or {}
@@ -182,6 +183,7 @@ def _confirmed_purchase_labels(
         automatically_matched.update(automatic_ids)
         if automatic_ids:
             paths = set()
+            manual_paths = set()
             for tx_id in set(links.values()) - automatic_ids:
                 linked = db.get(Transaction, tx_id)
                 if linked and not linked.splits and linked.category and linked.is_finalized:
@@ -196,8 +198,10 @@ def _confirmed_purchase_labels(
                         canonical = canonical_path(["Expenses", *reversed(path)])
                         if canonical:
                             paths.add(tuple(canonical))
+                            if linked.classification_source == "manual":
+                                manual_paths.add(tuple(canonical))
             for tx_id in automatic_ids:
-                history_paths[tx_id].update(paths)
+                history_paths[tx_id].update(manual_paths or paths)
         for transaction_id in links.values():
             labels[transaction_id].add(payment.display_name)
             if payment.display_name.casefold().strip() in {"rent", "miete"}:
@@ -212,6 +216,11 @@ def _purchase_evidence(
     history_paths: dict[str, set[tuple[str, ...]]] | None = None,
 ) -> tuple[list[str] | None, str]:
     path = purchase_path(tx)
+    previous_paths = history_paths.get(tx.id, set()) if history_paths else set()
+    if not tx.user_note and len(previous_paths) == 1 and len(confirmed_labels.get(tx.id, set())) == 1:
+        prior = list(next(iter(previous_paths)))
+        if path and len(prior) > len(path) and prior[:len(path)] == path:
+            return prior, "confirmed_payment"
     if path:
         return path, "statement"
     if tx.merchant_id and not tx.user_note and tx.id not in confirmed_labels and (
@@ -236,7 +245,6 @@ def _purchase_evidence(
         ))
         if path:
             return path, source
-    previous_paths = history_paths.get(tx.id, set()) if history_paths else set()
     if not tx.user_note and len(previous_paths) == 1:
         return list(next(iter(previous_paths))), "confirmed_payment"
     return None, source if len(labels) == 1 else "statement"
@@ -260,11 +268,16 @@ def _correction_key(tx: Transaction):
 def _confirmed_corrections(booked):
     dates = defaultdict(set)
     paths = defaultdict(set)
+    visits = defaultdict(set)
+    prices = defaultdict(set)
+    mixed = set()
     for tx in booked:
-        if tx.classification_source != "manual" and not (tx.classification_evidence or {}).get("manual"):
-            continue
         key = _correction_key(tx)
         if not key or "fully_refunded" in (tx.tags or []):
+            continue
+        if tx.splits or (tx.raw_metadata or {}).get("item_title"):
+            mixed.add(key)
+        if tx.classification_source != "manual" and not (tx.classification_evidence or {}).get("manual"):
             continue
         names, seen = [], set()
         node = tx.category
@@ -275,8 +288,45 @@ def _confirmed_corrections(booked):
         path = canonical_path(names) if len(names) >= 2 and names[0] == "Expenses" and not tx.splits else None
         paths[key].add(tuple(path or ()))
         dates[key, tx.amount].add(tx.posting_date)
-    return {(key, amount): next(iter(paths[key])) for (key, amount), days in dates.items()
-            if len(days) >= 2 and len(paths[key]) == 1 and () not in paths[key]}
+        visits[key].add(tx.posting_date)
+        prices[key].add(tx.amount)
+    exact, ranges = {}, {}
+    for (key, amount), days in dates.items():
+        if key in mixed or len(paths[key]) != 1 or () in paths[key]:
+            continue
+        path = next(iter(paths[key]))
+        if len(days) >= 2:
+            exact[key, amount] = path
+        # A range requires independent visits and varying prices. Never
+        # extrapolate beyond what the user has confirmed for this identity.
+        if (len(visits[key]) >= 3 and len(prices[key]) >= 2
+                and path[1] not in {RENT, RENTAL_DEPOSIT} and len(path) >= 3):
+            ranges[key] = (min(prices[key]), max(prices[key]), path)
+    return exact, ranges
+
+
+def _learned_path(tx, corrections):
+    exact, ranges = corrections
+    key = _correction_key(tx)
+    if path := exact.get((key, tx.amount)):
+        return path, "exact"
+    if key in ranges:
+        low, high, path = ranges[key]
+        if low <= tx.amount <= high:
+            return path, "range"
+    return None, None
+
+
+def housing_conflict(tx, path):
+    """Only override a merchant default when the payment itself identifies housing."""
+    if not path or not tx.category or tx.classification_source != "merchant_profile":
+        return False
+    if {tx.category.name, path[1]} != {RENT, RENTAL_DEPOSIT}:
+        return False
+    text = tx.original_description or ""
+    rent = bool(re.search(r"\b(?:miete|rent|wohnungsmiete|kaltmiete|warmmiete)\b", text, re.I))
+    deposit = bool(re.search(r"\b(?:mietkaution|wohnungskaution|kaution\w*|deposit)\b", text, re.I))
+    return (path[1] == RENT and rent and not deposit) or (path[1] == RENTAL_DEPOSIT and deposit)
 
 
 def apply_purchase_categories(
@@ -285,13 +335,16 @@ def apply_purchase_categories(
 ) -> dict[str, int]:
     anchored: list[tuple[Transaction, list[str]]] = []
     payments = list(db.scalars(select(RecurringPayment).where(RecurringPayment.confirmed.is_(True))))
-    booked = list(db.scalars(select(Transaction).where(
+    booked = list(db.scalars(select(Transaction).options(
+        selectinload(Transaction.merchant), selectinload(Transaction.splits), selectinload(Transaction.category),
+    ).where(
         Transaction.is_finalized.is_(True),
         Transaction.transaction_type.in_({TransactionType.EXPENSE, TransactionType.FEE}),
     )))
     _match_confirmed_occurrences(payments, booked, {tx.id for tx in transactions})
     confirmed_labels, rent_keys, history_paths, auto_matched = _confirmed_purchase_labels(db, payments)
     corrections = _confirmed_corrections(booked)
+    learned_methods = {}
     evidence_sources = {}
     counts: dict[str, int] = defaultdict(int)
     protected_categories = set(db.scalars(select(Budget.category_id)))
@@ -315,12 +368,13 @@ def apply_purchase_categories(
         if "fully_refunded" in (tx.tags or []):
             continue
         evidence, source = _purchase_evidence(tx, confirmed_labels, rent_keys, history_paths)
-        if (not evidence and corrections and tx.id not in confirmed_labels and not tx.user_note
+        if (not evidence and any(corrections) and tx.id not in confirmed_labels and not tx.user_note
                 and not any((tx.raw_metadata or {}).get(field) for field in ("merchant_category_code", "item_title", "purpose_code"))
                 and (not tx.category_id or tx.classification_source == "local_correction")):
-            learned = corrections.get((_correction_key(tx), tx.amount))
+            learned, method = _learned_path(tx, corrections)
             if learned:
                 evidence, source = list(learned), "local_correction"
+                learned_methods[tx.id] = method
         if evidence:
             evidence_sources[tx.id] = (evidence, source)
             detail = detail_evidence_path(tx, evidence)
@@ -342,16 +396,16 @@ def apply_purchase_categories(
                  or (previous.classification_evidence or {}).get("path") != list(path))
         ]
     for tx in transactions:
+        path, _ = evidence_sources.get(tx.id, (None, "statement"))
         if (
             not tx.is_finalized or tx.amount >= 0
             or tx.transaction_type not in {TransactionType.EXPENSE, TransactionType.FEE}
-            or tx.classification_source in _PROTECTED or tx.splits
+            or (tx.classification_source in _PROTECTED and not housing_conflict(tx, path)) or tx.splits
             or (tx.classification_evidence or {}).get("manual") is True
             or "fully_refunded" in (tx.tags or [])
         ):
             continue
         counts["reviewed"] += 1
-        path, _ = evidence_sources.get(tx.id, (None, "statement"))
         if path:
             anchored.append((tx, path))
         elif review_unresolved or tx.classification_source == "local_correction":
@@ -383,7 +437,7 @@ def apply_purchase_categories(
 
     candidates = [tx for tx, path in anchored if len(path) <= 3] if use_student else []
     predictions = _student_details(db, candidates, required=True) if require_student else _student_details(db, candidates)
-    counts["model_predictions"] = len(predictions)
+    counts["model_predictions"] = sum(score > 0 for _, score in predictions.values())
     for tx, anchor in anchored:
         proposed, score = predictions.get(tx.id, ([], 0.0))
         proposed = canonical_path(proposed) or []
@@ -452,7 +506,14 @@ def apply_purchase_categories(
               else "The transaction description or merchant identifies this category.")
         if source == "confirmed_payment" and tx.id in auto_matched:
             tx.classification_explanation = "The account, merchant, amount and date match a confirmed payment."
+        if learned_methods.get(tx.id) == "range":
+            tx.classification_explanation = "At least three visits with different prices share your category. This amount is within that range."
+        dismissed = (tx.classification_evidence or {}).get("dismissed_path")
         tx.classification_evidence = {"path": path, "evidence_source": source}
+        if dismissed:
+            tx.classification_evidence["dismissed_path"] = dismissed
+        if tx.id in learned_methods:
+            tx.classification_evidence["match"] = learned_methods[tx.id]
         if source == "statement":
             tx.classification_evidence["bank_evidence_path"] = anchor if model_refined else path
         tx.needs_review = bank_review

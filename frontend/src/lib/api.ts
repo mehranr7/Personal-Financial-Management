@@ -94,6 +94,16 @@ export const api = {
     request<import("@/types/finance").MonthlyFinancePlan>(`/monthly-plan/${encodeURIComponent(month)}`, { method: "PUT", body: JSON.stringify(values) }),
   forecastSettings: (spendingLookbackMonths?: number, incomeLookbackMonths?: number) =>
     request<import("@/types/finance").MonthlyFinancePlan>(`/forecast-settings${params({ spending_lookback_months: spendingLookbackMonths, income_lookback_months: incomeLookbackMonths })}`),
+  livingPreview: (values: { month: string; defaults: boolean; category_ids: string[] | null; override: string | null; window: number }, signal?: AbortSignal) =>
+    request<{
+      booked: string; remaining: string | null; total: string | null; closed: boolean; months: string[];
+      following?: {month: string; total: string | null} | null;
+      detail: import("@/types/finance").MonthlyFinancePlan["forecast"]["living_detail"] | null;
+      comparison: {
+        months: string[]; recommended: number | null; scores: {window: number; mae: string}[];
+        impact?: {path: string[]; without: string; delta: string}[];
+      } | null;
+    }>("/forecast-settings/living-preview", { method: "POST", body: JSON.stringify(values), signal }),
   saveForecastSettings: (values: import("@/types/finance").ForecastDefaultsInput) =>
     request<import("@/types/finance").MonthlyFinancePlan>("/forecast-settings", { method: "PUT", body: JSON.stringify(values) }),
   exportMonthPlan: (month: string, through?: string, includeDetails = false) =>
@@ -150,6 +160,11 @@ export const api = {
   ),
   merchantClassificationQueue: () =>
     request<MerchantClassificationQueue>("/classification/merchant-queue"),
+  decideCategory: ({ id, current, suggested, apply }: {
+    id: string; current: string[]; suggested: string[]; apply: boolean;
+  }) => request<{updated: boolean}>(`/classification/review/${id}`, {
+    method: "POST", body: JSON.stringify({ current, suggested, apply }),
+  }),
   assignMerchantCategory: (merchantId: EntityId, categoryId: EntityId) =>
     request<{ merchant_id: EntityId; merchant: string; category_id: EntityId; category: string; updated: number }>(`/classification/merchants/${merchantId}`, {
       method: "POST",
