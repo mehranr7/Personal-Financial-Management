@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, LayoutGrid, RefreshCw, X } from "lucide-react";
 import { nav } from "@/components/layout";
 import { api } from "@/lib/api";
@@ -19,7 +19,32 @@ const item = (path: string) => nav.find(n => n.to === path)!;
 
 export function MobileShell() {
   const menu = useRef<HTMLDialogElement>(null);
-  const {pathname} = useLocation();
+  const {pathname,key} = useLocation();
+  const navigate = useNavigate();
+  const type = useNavigationType();
+  const history = useRef<string[]>([]);
+  useEffect(()=>{
+    const stack = history.current;
+    if (stack.at(-1)!==key) {
+      if (type==="REPLACE") stack.pop();
+      if (type==="POP" && stack.includes(key)) stack.splice(stack.lastIndexOf(key));
+      stack.push(key);
+    }
+    function back(event:Event) {
+      const dialog = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].at(-1);
+      const overlay = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+      if (dialog) {
+        if (dialog.dispatchEvent(new Event("cancel",{cancelable:true}))) dialog.close();
+      } else if (overlay) {
+        overlay.parentElement?.querySelector<HTMLButtonElement>('button[aria-label^="Close"]')?.click();
+      } else if (stack.length>1) navigate(-1);
+      else if (pathname!=="/") navigate("/",{replace:true});
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener("ledgerly-back",back);
+    return ()=>window.removeEventListener("ledgerly-back",back);
+  },[key,type,navigate,pathname]);
   useEffect(() => {
     document.title = (nav.find(i => i.to === pathname)?.label ?? "Details") + " · Ledgerly";
     window.scrollTo(0,0);

@@ -148,6 +148,18 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
     return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", hide); };
   }, []);
 
+  useEffect(()=>{
+    if (live || !home) return;
+    function back(event:Event) {
+      event.preventDefault();
+      if (busy) return;
+      if (editing) {setEditing(false); setAddress(saved?.host || "");}
+      else home?.();
+    }
+    window.addEventListener("ledgerly-back",back);
+    return ()=>window.removeEventListener("ledgerly-back",back);
+  },[live,home,busy,editing,saved]);
+
   if (live && saved?.full) return <Suspense fallback={<p role="status">Opening ledger…</p>}>
     <FullApp host={saved.host} code={saved.code} lock={lock} close={() => {
       setLive(false); void run();

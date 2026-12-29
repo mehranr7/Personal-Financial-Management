@@ -31,3 +31,21 @@ it("keeps all 14 destinations available in the touch navigation", () => {
   render(<MemoryRouter><MobileShell/></MemoryRouter>);
   expect(new Set([...document.querySelectorAll("a")].map(a=>a.getAttribute("href"))).size).toBe(14);
 });
+
+it("handles Android back inside the memory router before leaving the app", () => {
+  vi.spyOn(window, "scrollTo").mockImplementation(()=>{});
+  render(<MemoryRouter><MobileShell/></MemoryRouter>);
+  const back = ()=>fireEvent(window,new Event("ledgerly-back",{cancelable:true}));
+  fireEvent.click(screen.getByText("Activity"));
+  expect(document.title).toContain("Transactions");
+  const modal = document.querySelector("dialog")!;
+  modal.setAttribute("open","");
+  const cancel = vi.fn((e:Event)=>{e.preventDefault();modal.removeAttribute("open");});
+  modal.addEventListener("cancel",cancel);
+  expect(back()).toBe(false);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(document.title).toContain("Transactions");
+  expect(back()).toBe(false);
+  expect(document.title).toContain("Overview");
+  expect(back()).toBe(true);
+});

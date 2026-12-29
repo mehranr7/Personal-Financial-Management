@@ -7,18 +7,18 @@ three permission levels. The browser preview uses only sample data.
 |---|---|---|
 | VIEW | Twelve EUR forecast months | Saved forecast |
 | EDIT | Forecast and limited purchase review | Forecast and queued category changes |
-| FULL | All desktop screens and live edits | Same offline features as EDIT |
+| FULL | Financial screens and live edits, excluding device management | Same offline features as EDIT |
 
 ## Full access
 
-Select **FULL** in the Windows device manager when adding the phone. The Android app
+Select **FULL** in **Paired devices** on the desktop when adding the phone. The Android app
 opens the live dashboard after a successful refresh. Sync or resolve pending edits first.
 Use **More** for all pages. The **Devices** button returns to the offline snapshot.
 
 Only select FULL for a device you control. Anyone with the session code can read
 private financial details, upload statements, run classification, modify settings,
-and delete records permitted by the desktop UI. The launcher backs up the database
-once before starting an EDIT or FULL session. Stop the session if a code is exposed.
+and delete records permitted by the desktop UI. The desktop server backs up the database
+once before starting an EDIT or FULL session. Revoke the device if a code is exposed.
 
 Full mode uses the bundled React screens with an in-memory navigation and query
 cache. Its encrypted requests are restricted to a list of desktop API operations on
@@ -36,7 +36,7 @@ two-minute grace period.
 ## Pair Android and Windows on trusted Wi-Fi
 
 1. Install the locked backend dependencies with `uv sync --locked --extra dev` in backend.
-   Open **Start Companion Sync.cmd**. Check the suggested private IPv4 address.
+   Open **Paired devices** in the desktop sidebar. Check the suggested private IPv4 address.
    Keep the main finance API on loopback. Only the publisher uses TCP 47831.
    If a firewall prompt appears, restrict access to your trusted private network.
 2. Enter a unique device name and choose VIEW, EDIT or FULL. Select **Add and pair**.
@@ -50,7 +50,8 @@ two-minute grace period.
 4. Unlock again after backgrounding. Ledgerly remembers the last device. Switch via
    Devices and Desktops. To change network addresses, pause the publisher, select the
    address on Windows, restart sync, and edit the address on the phone.
-5. Closing the manager pauses access. Reopen it to resume saved devices. Use **Revoke**
+5. Sync runs in the desktop backend even after leaving the page. It resumes on the
+   saved IP when the server restarts. Use **Pause sync** to stop it or **Revoke**
    to block future requests for a particular QR. In-flight changes may still complete.
    Removing a local copy on Android discards unsent edits and does not revoke the QR.
    Revoking on Windows cannot delete offline copies. Give each phone its own QR.

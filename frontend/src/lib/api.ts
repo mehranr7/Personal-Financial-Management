@@ -45,7 +45,7 @@ export class ApiError extends Error {
 
 type TransactionUpdateInput = Partial<Transaction> & { remember_category?: boolean };
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");

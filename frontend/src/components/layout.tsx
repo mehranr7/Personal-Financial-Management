@@ -13,6 +13,7 @@ import {
   ReceiptText,
   Settings,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Tags,
   WalletCards,
@@ -39,6 +40,7 @@ export const nav = [
   { to: "/goals", label: "Savings goals", icon: Goal },
   { to: "/imports", label: "Imports", icon: Import },
   { to: "/forecast-settings", label: "Forecast settings", icon: Settings },
+  { to: "/devices", label: "Paired devices", icon: Smartphone },
 ];
 
 function Brand() {

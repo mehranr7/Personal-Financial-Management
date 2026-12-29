@@ -122,7 +122,7 @@ export function DeviceHome({session: Session}: {session: React.ComponentType<Dev
           } catch {setError("Scan the private QR from Paired devices on your desktop.");}
           finally {scanning.current=false;setBusy(false);}
         }}>{Object.keys(vault.entries).length ? <Plus/> : <ScanLine/>}Scan desktop QR</Button>
-        <p className="px-3 text-sm leading-6 text-muted-foreground">Open Start Companion Sync on your PC. Choose Add and pair, then scan the code on the same Wi-Fi.</p>
+        <p className="px-3 text-sm leading-6 text-muted-foreground">Open Paired devices on your PC. Choose Add and pair, then scan the code on the same Wi-Fi.</p>
       </>}
       <p role="status" className="text-center text-sm text-red-700">{error}</p>
     </div>

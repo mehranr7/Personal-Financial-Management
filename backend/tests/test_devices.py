@@ -40,3 +40,42 @@ def test_dpapi():
     secret = secrets.token_bytes(16)
     encrypted = protect(secret)
     assert encrypted != secret and protect(encrypted, True) == secret
+
+
+def test_desktop_manager(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import devices
+    from app.main import app
+
+    monkeypatch.setattr(devices, "addresses", lambda: ["127.0.0.1"])
+    monkeypatch.setattr(devices, "PORT", 0)
+    registry = Registry(tmp_path / "test.db", lambda data, decrypt=False: data)
+    sync = devices.SyncManager(registry)
+    monkeypatch.setattr(app.state, "sync", sync, raising=False)
+    client = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5001))
+    url = "/api/desktop/devices"
+    assert client.post(url, json={"action": "status"}).status_code == 403
+    client.headers["origin"] = "http://127.0.0.1:5173"
+
+    def send(action, **kw):
+        result = client.post(url, json=dict(action=action, **kw))
+        assert result.status_code == 200, result.text
+        assert result.headers["cache-control"] == "no-store"
+        return result.json()
+
+    try:
+        data = send("add", host="127.0.0.1", label="Phone")
+        assert data["active"] and data["matrix"]
+        assert "matrix" not in send("status")
+        sync.stop()
+        sync.resume()
+        assert send("qr", identity=data["identity"])["matrix"] == data["matrix"]
+        assert not send("pause")["active"]
+        sync.resume()
+        assert not send("status")["active"]
+        send("start", host="127.0.0.1")
+        assert not send("remove", identity=data["identity"])["devices"]
+        assert not send("status")["active"]
+    finally:
+        sync.stop()

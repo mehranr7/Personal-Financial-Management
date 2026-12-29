@@ -8,6 +8,11 @@ import android.os.CancellationSignal
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.View
+import android.view.WindowInsets
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -26,6 +31,32 @@ import javax.crypto.spec.GCMParameterSpec
 @TauriPlugin
 class LedgerDevice(private val activity: Activity) : Plugin(activity) {
     private val alias = "ledgerly-companion-v1"
+
+    override fun load(webView: WebView) {
+        webView.post {
+            if (Build.VERSION.SDK_INT >= 30) {
+                activity.window.setDecorFitsSystemWindows(false)
+                val content = activity.findViewById<View>(android.R.id.content)
+                content.setOnApplyWindowInsetsListener { view, insets ->
+                    val edges = insets.getInsets(WindowInsets.Type.systemBars() or
+                        WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                    view.setPadding(edges.left, edges.top, edges.right, edges.bottom)
+                    WindowInsets.CONSUMED
+                }
+                content.requestApplyInsets()
+            }
+            val owner = activity as ComponentActivity
+            owner.onBackPressedDispatcher.addCallback(owner, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new Event('ledgerly-back',{cancelable:true}))"
+                    ) { unhandled ->
+                        if (unhandled == "true") owner.moveTaskToBack(true)
+                    }
+                }
+            })
+        }
+    }
 
     @Command
     fun scan(invoke: Invoke) {
