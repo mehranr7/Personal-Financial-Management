@@ -3,6 +3,7 @@ import { CalendarClock, Check, ChevronRight, CreditCard, Pause, Pencil, RefreshC
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
+import { ForecastCard } from "@/companion/ForecastCard";
 import { monthLabel } from "@/components/month-picker";
 import { CommitmentDialog } from "@/components/commitment-dialog";
 import { CashbackLabel, CashbackList } from "@/components/cashback";
@@ -178,7 +179,7 @@ function RecurringCostForecast() {
         <h2 className="section-title">Fixed and variable costs by month</h2>
         <p className="mt-1 text-sm text-muted-foreground">Full-month totals include booked spending and the forecast for the rest of the month.</p>
       </div>
-      <Select className="w-auto" aria-label="Forecast range" value={months} onChange={(event) => setMonths(Number(event.target.value))}>
+      <Select className="w-auto max-w-full" aria-label="Forecast range" value={months} onChange={(event) => setMonths(Number(event.target.value))}>
         <option value={6}>6 months including this month</option>
         <option value={12}>12 months including this month</option>
       </Select>
@@ -187,7 +188,10 @@ function RecurringCostForecast() {
     {forecast.isError && <ErrorNotice error={forecast.error} title="Couldn’t load the recurring forecast" />}
     {selected && <>
       <div className="mt-4 grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="min-w-0 overflow-x-auto">
+        <div className="min-w-0 sm:hidden">
+          <ForecastCard months={rows} selected={selected.month} onSelect={setSelectedMonth} currency={currency} />
+        </div>
+        <div className="hidden min-w-0 overflow-x-auto sm:block">
           <table className="w-full min-w-[17rem] text-xs sm:text-sm" aria-label="Monthly spending forecast">
             <thead className="border-b text-xs text-muted-foreground">
               <tr>

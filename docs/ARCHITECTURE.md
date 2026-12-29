@@ -1,5 +1,7 @@
 # Architecture
 
+See the [desktop and mobile roadmap](CROSS_PLATFORM.md) for the read-only companion prototype.
+
 ## Shape of the application
 
 The application is a local web app with a React client and a FastAPI service.
