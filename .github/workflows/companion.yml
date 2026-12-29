@@ -2,7 +2,7 @@ name: Ledgerly Companion
 on:
   workflow_dispatch:
   push:
-    branches: [feature/cross-platform]
+    branches: [main, feature/cross-platform]
     paths:
       - frontend/**
       - backend/app/companion.py

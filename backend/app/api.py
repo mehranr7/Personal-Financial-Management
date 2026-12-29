@@ -247,7 +247,9 @@ def _money(value: Decimal | None) -> str | None:
     return format(value, ".4f") if value is not None else None
 
 
-def _sync_version(row) -> str:
+def _sync_version(row) -> str | None:
+    if row.updated_at is None or row.id is None:
+        return None
     parts = [row.id, row.updated_at.replace(tzinfo=None)]
     if isinstance(row, Transaction):
         parts.extend(sorted((s.id, s.category_id, str(s.amount), s.memo) for s in row.splits))
@@ -2722,7 +2724,7 @@ def apply_mobile_edit(kind: str, identity: str, payload: dict[str, Any], db: Db)
     # Reserve the SQLite writer before reading, so the version check and edit are atomic.
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
     row = db.get(model, identity)
-    if row is None or payload.get("sync_version") != _sync_version(row):
+    if row is None or not payload.get("sync_version") or payload["sync_version"] != _sync_version(row):
         raise HTTPException(409, "Desktop version kept")
     try:
         changes = schema.model_validate(payload)

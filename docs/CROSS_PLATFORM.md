@@ -110,12 +110,15 @@ Use `npm run native:desktop` with the [Tauri prerequisites](https://v2.tauri.app
 The companion build uses a separate output directory and generated icons.
 For the browser demo open /companion.html on the Vite dev server.
 
-The Ledgerly Companion workflow runs on relevant pushes to feature/cross-platform
+The Ledgerly Companion workflow runs on relevant pushes to main or feature/cross-platform
 or manually. Artifacts expire in seven days. The Android ARM64 APK is debug-signed
 on the runner. Download the single APK directly from the workflow run summary.
 For consistent test updates, configure the optional GitHub Actions secret
 `LEDGERLY_ANDROID_DEBUG_KEYSTORE` as Base64 of a dedicated Android debug keystore
 (alias androiddebugkey, standard debug passwords). Never use a production key.
+On Windows, run `backend\.venv\Scripts\python.exe scripts\setup_android_signing.py`
+with GitHub CLI authenticated. Check the repository before confirming. Back up
+the local keystore privately. The helper leaves an existing repository secret intact.
 Without this secret, different signing keys may require uninstalling an older version. Sync all edits before uninstalling. Windows outputs a standalone
 companion executable for machines with WebView2. No signing keys are stored in Git.
 
