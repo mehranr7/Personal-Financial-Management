@@ -144,6 +144,8 @@ export interface AccountDetail extends Account {
 }
 
 export interface Transaction {
+  sync_version?: string;
+  splits?: {category_id:string;amount:MoneyValue;memo?:string|null}[];
   id: EntityId;
   account_id: EntityId;
   account_name?: string;
@@ -244,6 +246,7 @@ export interface AnalyticsData {
 }
 
 export interface Budget {
+  sync_version?: string;
   id: EntityId;
   category_id: EntityId;
   category_name: string;
@@ -265,6 +268,7 @@ export interface BudgetLimit {
 }
 
 export interface SavingsGoal {
+  sync_version?: string;
   id: EntityId;
   name: string;
   target_amount: MoneyValue;
@@ -385,6 +389,7 @@ export interface MonthlyFinancePlan {
 export type CommitmentEndMode = "open" | "date" | "installments";
 
 export interface RecurringPayment {
+  sync_version?: string;
   cashback_suggestion?: {percent: string; delay_days: number; count: number; gross: string; start_date: string};
   id: EntityId;
   merchant_id?: EntityId | null;

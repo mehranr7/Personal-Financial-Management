@@ -57,6 +57,26 @@ def test_what_if_compares_saved_expenses_without_changing_the_monthly_plan(clien
     assert client.get("/api/monthly-plan", params={"month": months[0]}).json()["forecast"] == before
 
 
+def test_offline_changes_respect_desktop_edits_and_deletions(client: TestClient):
+    category = next(c for c in client.get("/api/categories").json() if c["name"] == "Groceries")
+    cases = [
+        ("budgets", {"category_id": category["id"], "month": "2030-01-01", "amount": "25"},
+         {"category_id": category["id"], "month": "2030-01-01", "amount": "40"}),
+        ("savings-goals", {"name": "Example", "target_amount": "120"}, {"current_amount": "12"}),
+        ("recurring-payments", {"display_name": "Example", "expected_amount": "15"}, {"active": False}),
+    ]
+    for kind, create, patch in cases:
+        item = client.post(f"/api/{kind}", json=create).json()
+        url = f"/api/mobile/changes/{kind}/{item['id']}"
+        edit = {**patch, "sync_version": item["sync_version"]}
+        accepted = client.post(url, json=edit)
+        assert accepted.status_code == 200, accepted.text
+        assert client.post(url, json=edit).status_code == 409
+        assert client.delete(f"/api/{kind}/{item['id']}").status_code == 204
+        edit["sync_version"] = accepted.json()["sync_version"]
+        assert client.post(url, json=edit).status_code == 409
+
+
 def test_recurring_removal_is_reversible_and_duplicate_confirmation_is_rejected(client: TestClient) -> None:
     payload = {
         "display_name": "Test recurring payment", "expected_amount": "12.30", "currency": "EUR",
@@ -234,6 +254,14 @@ def test_import_preview_confirm_and_overlap_deduplication(
     assert corrected.json()["classification_source"] == "manual"
     assert corrected.json()["classification_confidence"] == "1.0000"
     assert corrected.json()["user_note"] == "Weekly groceries"
+    sync_url = f"/api/mobile/changes/transactions/{booked['id']}"
+    stale = {"sync_version": booked["sync_version"], "user_note": "Older phone note"}
+    assert client.post(sync_url, json=stale).status_code == 409
+    latest = client.get(f"/api/transactions/{booked['id']}").json()
+    assert latest["user_note"] == "Weekly groceries"
+    edit = {"sync_version": latest["sync_version"], "user_note": "Updated on phone"}
+    assert client.post(sync_url, json=edit).json()["user_note"] == "Updated on phone"
+    assert client.post(sync_url, json=edit).status_code == 409
 
     learned_content = content.replace(
         b"2026-11-01 10:00:00,2026-11-01 10:02:00,Sample Grocer,-20.00",

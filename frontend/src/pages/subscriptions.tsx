@@ -119,7 +119,7 @@ export function SubscriptionsPage() {
           <div className="mb-3"><p className="eyebrow">Confirmed</p><h2 className="section-title mt-1">Active recurring costs</h2></div>
           <Card className="divide-y overflow-hidden">
             {active.map((item) => <SubscriptionRow key={item.id} item={item}
-              onPause={() => update.mutate({ id: item.id, values: { active: false } })}
+              onPause={() => update.mutate({ id: item.id, values: { active: false, sync_version: item.sync_version } })}
               onRemove={() => askToRemove(item)} />)}
           </Card>
         </section>
@@ -131,7 +131,7 @@ export function SubscriptionsPage() {
             <span>{recurringName(item)}</span>
             <div className="flex items-center gap-2">
               <Button type="button" size="sm" variant="outline" disabled={update.isPending}
-                onClick={() => update.mutate({ id: item.id, values: { active: true } })}>Resume</Button>
+                onClick={() => update.mutate({ id: item.id, values: { active: true, sync_version: item.sync_version } })}>Resume</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => askToRemove(item)}>Delete</Button>
             </div>
           </li>)}
@@ -144,7 +144,7 @@ export function SubscriptionsPage() {
             {archived.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
               <span>{recurringName(item)} · <Money value={recurringAmount(item)} currency={item.currency} /></span>
               <Button type="button" size="sm" variant="outline" disabled={update.isPending}
-                onClick={() => update.mutate({ id: item.id, values: { active: true } })}>Restore</Button>
+                onClick={() => update.mutate({ id: item.id, values: { active: true, sync_version: item.sync_version } })}>Restore</Button>
             </li>)}
           </ul>
         </details>

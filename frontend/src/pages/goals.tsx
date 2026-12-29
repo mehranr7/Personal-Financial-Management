@@ -78,9 +78,9 @@ function GoalEditor({ editor, onClose, onSaved }: { editor: Editor; onClose: () 
   const currency = goal?.currency ?? "EUR";
   const contribution = editor.mode === "contribute";
   const save = useMutation({ mutationFn: () => contribution && goal
-    ? api.saveSavingsGoal({ id: goal.id, current_amount: (Number(goal.current_amount) + Number(addition)).toFixed(4) })
+    ? api.saveSavingsGoal({ id: goal.id, sync_version: goal.sync_version, current_amount: (Number(goal.current_amount) + Number(addition)).toFixed(4) })
     : api.saveSavingsGoal({ id: goal?.id, name: name.trim(), target_amount: target, current_amount: saved,
-      target_date: date || null, monthly_contribution: monthly || null, currency }),
+      sync_version: goal?.sync_version, target_date: date || null, monthly_contribution: monthly || null, currency }),
     onSuccess: onSaved,
   });
   const remove = useMutation({ mutationFn: () => api.deleteSavingsGoal(goal!.id), onSuccess: onSaved });

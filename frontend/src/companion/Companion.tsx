@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { pickingFile } from "./files";
+import { forgetPages } from "./vault";
 import { LockKeyhole, RefreshCw, Smartphone } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { formatMoney } from "@/lib/utils";
@@ -25,8 +26,8 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
   const [address, setAddress] = useState(initial?.host || "");
   const [editing, setEditing] = useState(false);
   const started = useRef(false);
-  const firstConnection = useRef(true);
-  const [live, setLive] = useState(false);
+  const firstConnection = useRef(!initial?.full);
+  const [live, setLive] = useState(!!initial?.full && !initial.pending?.length);
   const [saved, setSaved] = useState<Saved | undefined>(initial?.revision ? initial : undefined);
   const [selected, select] = useState("");
   const [stored, setStored] = useState(() => !!localStorage.getItem(cache));
@@ -90,9 +91,9 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
       setStored(true);
       setSaved(next);
       setPairing(false);
-      if (deviceKey && firstConnection.current && next.full && !next.pending?.length) setLive(true);
+      if (deviceKey && firstConnection.current && next.full && !next.pending?.length && !next.review?.conflicts.length) setLive(true);
       firstConnection.current = false;
-      status(next.pending?.length ? "Changes pending · review purchases below" : "Up to date");
+      status(next.review?.conflicts.length ? "Desktop changes kept · "+next.review.conflicts.length+" edits skipped" : next.pending?.length ? "Changes pending · review purchases below" : "Up to date");
     } catch {
       if (generation.current !== id) return;
       firstConnection.current = false;
@@ -161,7 +162,7 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
   },[live,home,busy,editing,saved]);
 
   if (live && saved?.full) return <Suspense fallback={<p role="status">Opening ledger…</p>}>
-    <FullApp host={saved.host} code={saved.code} lock={lock} close={() => {
+    <FullApp host={saved.host} code={saved.code} password={pass.current} lock={lock} close={() => {
       setLive(false); void run();
     }} />
   </Suspense>;
@@ -184,7 +185,7 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
       {saved.full ? <div className="mb-5">
         <Button className="h-12 w-full" disabled={busy || !!saved.pending?.length} onClick={() => setLive(true)}>Open full Ledgerly</Button>
         <p className="mt-2 text-xs text-muted-foreground">{saved.pending?.length
-          ? "Sync or discard pending categories first." : "Requires a connected desktop. Edits apply immediately."}</p>
+          ? "Sync or discard pending categories first." : "Saved pages and individual edits work offline. Reconnect for updated totals."}</p>
       </div> : <p className="mb-4 text-sm">For all features, pair a device with FULL access on your PC.</p>}
       <div className="rounded-3xl border bg-card p-4 shadow-card">
         <ForecastCard {...saved.forecast} selected={selected} onSelect={select} />
@@ -233,8 +234,9 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
       {saved && <Button variant="ghost" type="button" onClick={() => setPairing(false)} disabled={busy}>Cancel</Button>}
     </form>}
     <p role="status" className="my-3 text-center text-sm text-muted-foreground">{message}</p>
-    {stored && <Button className="w-full" variant="ghost" disabled={busy} onClick={() => {
-      if (!window.confirm("Remove the encrypted forecast and pairing from this device?")) return;
+    {stored && <Button className="w-full" variant="ghost" disabled={busy || !saved} onClick={async () => {
+      if (!saved || !window.confirm("Remove pairing, saved pages and all unsynced edits from this device?")) return;
+      try {await forgetPages(saved.code);} catch {status("Could not remove offline data.");return;}
       localStorage.removeItem(cache); setStored(false); if (home) home(); else lock();
     }}>Forget this device</Button>}
   </main>;

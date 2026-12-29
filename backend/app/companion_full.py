@@ -19,7 +19,7 @@ ROUTES = {
         "recurring-payments recurring-payments/forecast imports imports/:id"
     ),
     "POST": (
-        "ml/classify insights/ask what-if forecast-settings/living-preview "
+        "ml/classify insights/ask what-if forecast-settings/living-preview mobile/changes/:id/:id "
         "transactions/reclassify transactions/bulk transactions/:id/splits "
         "classification/review/:id classification/merchants/:id accounts categories "
         "categories/:id/merge category-rules budgets savings-goals recurring-payments "

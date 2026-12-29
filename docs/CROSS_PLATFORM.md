@@ -7,12 +7,12 @@ three permission levels. The browser preview uses only sample data.
 |---|---|---|
 | VIEW | Twelve EUR forecast months | Saved forecast |
 | EDIT | Forecast and limited purchase review | Forecast and queued category changes |
-| FULL | Financial screens and live edits, excluding device management | Same offline features as EDIT |
+| FULL | Financial screens and live edits, excluding device management | Saved screens, searchable transactions and queued edits |
 
 ## Full access
 
 Select **FULL** in **Paired devices** on the desktop when adding the phone. The Android app
-opens the live dashboard after a successful refresh. Sync or resolve pending edits first.
+opens the dashboard from the saved pairing after the first connection.
 Use **More** for all pages. The **Devices** button returns to the offline snapshot.
 
 Only select FULL for a device you control. Anyone with the session code can read
@@ -23,8 +23,25 @@ once before starting an EDIT or FULL session. Revoke the device if a code is exp
 Full mode uses the bundled React screens with an in-memory navigation and query
 cache. Its encrypted requests are restricted to a list of desktop API operations on
 loopback. Live edits are immediate. A lost reply can mean the edit already succeeded.
-Check the desktop before retrying. Refresh other open views to see changes. If the
-PC is off, use the offline companion. The live ledger has no offline write queue.
+Check the desktop before retrying. Refresh other open views to see changes.
+
+### Offline use
+
+Let **Updating offline copy** finish once before disconnecting. FULL sessions save
+encrypted responses in IndexedDB per pairing, including up to 10,000 recent transactions,
+account and category data, adjacent monthly plans and previously opened reports.
+Offline views show saved results. Totals and projections are recalculated on the desktop.
+Search, sort and filter saved activity locally. Special reports and filters require
+an earlier online visit. Unavailable pages never stand in for zero spending.
+
+Edit one transaction at a time without saving merchant rules, edit existing category
+budgets or savings goals, or pause and resume recurring payments. Pending edits
+survive locking and restart. Keep the full app unlocked to retry every 30 seconds,
+or tap **Sync now**. Desktop changes and deletions win per record. The desktop
+checks the original revision inside a write transaction. Refreshing a snapshot
+does not rebase pending edits. An invalid edit is rejected. Other operations,
+including imports, creating records, bulk edits, splits and deletion, need a live PC.
+Removing the pairing or clearing the app deletes unsent edits.
 
 Choose CSV or ZIP files totaling at most 8 MiB per mobile import. The device sends
 generic filenames. The preview and confirmation run on the PC. Save JSON opens
@@ -73,8 +90,8 @@ expenses without splits are offered. The device saves pending choices with the s
 On refresh the publisher checks the stored revision under a SQLite write lock, then
 uses the desktop manual categorization function. Existing manual choices, confirmed
 payment classifications, matched refunds and splits are protected. Changed, removed
-or unavailable entries stay pending as conflicts. Discard a conflict to keep the PC
-version. Refresh the desktop page to see updates. Category changes do not create
+or unavailable entries leave the queue automatically and the desktop version
+wins. Refresh the desktop page to see updates. Category changes do not create
 merchant rules. A change can reach the PC before its acknowledgment returns.
 
 ## Boundaries

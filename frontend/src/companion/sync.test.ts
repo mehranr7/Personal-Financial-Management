@@ -92,5 +92,6 @@ sys.stdout.buffer.write(respond(req[:96].encode(), bytes.fromhex(data["code"]), 
                               body=req[100:].encode(), review=review))
 `], {cwd: "../backend", input: JSON.stringify({row, code: pair.code, request, pending}), encoding: "utf8"}), 0, pending);
   expect(saved.forecast.months).toEqual([row]);
-  expect(saved.pending).toEqual(pending);
+  expect(saved.pending).toEqual([]);
+  expect(saved.review?.conflicts).toEqual([pending[0].id]);
 }, 15000);

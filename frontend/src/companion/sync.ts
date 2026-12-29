@@ -85,10 +85,10 @@ export async function refresh(pair: Pair, transport: Transport, previous = 0, pe
   const review: Review | undefined = data.review;
   if (pending.length && !review) throw Error("Desktop did not confirm edits");
   return {host: pair.host, code, revision: data.revision, forecast: readForecast(data),
-    full: data.full === true, review, pending: pending.filter(e => review?.conflicts.includes(e.id))};
+    full: data.full === true, review, pending: []};
 }
 
-async function storageKey(password: string, salt: BufferSource) {
+export async function storageKey(password: string, salt: BufferSource) {
   const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000},
     base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);

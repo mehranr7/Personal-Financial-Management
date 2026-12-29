@@ -244,13 +244,14 @@ function TransactionDrawer({ transaction, categoryOptions, onClose, onSaved }: {
 
   const update = useMutation({
     mutationFn: () => api.updateTransaction(transaction.id, {
+      sync_version: transaction.sync_version,
       category_id: categoryId || null,
       transaction_type: transactionType,
       needs_review: false,
       remember_category: !marketplace && rememberCategory && Boolean(categoryId),
       user_note: userNote || null,
     }),
-    onSuccess: onSaved,
+    onSuccess: (updated) => onSaved({...transaction, ...updated}),
   });
   const split = useMutation({
     mutationFn: () => api.splitTransaction(transaction.id, splitRows),
