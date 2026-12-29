@@ -23,6 +23,7 @@
   },
   "bundle": {
     "active": false,
+    "android": { "minSdkVersion": 30 },
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"

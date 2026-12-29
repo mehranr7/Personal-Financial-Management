@@ -28,12 +28,14 @@ function PageFallback() {
   );
 }
 
-export default function App() {
+export default function App({Layout = AppLayout, Home = OverviewPage as React.ComponentType}: {
+  Layout?: React.ComponentType; Home?: React.ComponentType;
+}) {
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<OverviewPage />} />
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
           <Route path="transactions" element={<TransactionsPage />} />
           <Route path="categories" element={<CategoriesPage />} />
           <Route path="categories/:categoryId" element={<CategoryDetailPage />} />

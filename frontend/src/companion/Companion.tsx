@@ -12,14 +12,22 @@ declare global {
   }
 }
 
-const cache = "ledgerly.forecast.v1";
+import { DeviceHome, legacy, type DeviceProps } from "./DeviceHome";
 const FullApp = lazy(() => import("./FullApp"));
 const fetchSnapshot = (host: string, request: string) =>
   window.__TAURI__!.core.invoke("fetch_forecast", {host, request});
 
 export function Companion() {
+  return /Android/i.test(navigator.userAgent) ? <DeviceHome session={Session} /> : <Session />;
+}
+
+function Session({cache = legacy, password: deviceKey, initial, home, lock: deviceLock}: Partial<DeviceProps>) {
+  const [address, setAddress] = useState(initial?.host || "");
+  const [editing, setEditing] = useState(false);
+  const started = useRef(false);
+  const firstConnection = useRef(true);
   const [live, setLive] = useState(false);
-  const [saved, setSaved] = useState<Saved>();
+  const [saved, setSaved] = useState<Saved | undefined>(initial?.revision ? initial : undefined);
   const [selected, select] = useState("");
   const [stored, setStored] = useState(() => !!localStorage.getItem(cache));
   const [pairing, setPairing] = useState(!stored);
@@ -27,12 +35,13 @@ export function Companion() {
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
   const generation = useRef(0);
-  const pass = useRef("");
+  const pass = useRef(deviceKey || "");
   const form = useRef<HTMLFormElement>(null);
 
   function lock() {
     setLive(false);
     generation.current++;
+    if (deviceLock) return deviceLock();
     pass.current = "";
     setSaved(undefined);
     setPairing(!localStorage.getItem(cache));
@@ -40,13 +49,15 @@ export function Companion() {
     status("");
   }
 
-  async function run(fields?: FormData) {
+  useEffect(() => () => {generation.current++; pass.current = "";}, []);
+
+  async function run(fields?: FormData, host?: string) {
     if (active.current) return;
     active.current = true;
     setBusy(true);
     const id = generation.current;
     try {
-      const password = fields ? String(fields.get("password")) : pass.current;
+      const password = deviceKey || (fields ? String(fields.get("password")) : pass.current);
       if (fields && !pairing) {
         const previous = await unlock(localStorage.getItem(cache)!, password);
         if (generation.current !== id) return;
@@ -55,9 +66,9 @@ export function Companion() {
         status("Offline copy · checking desktop");
         return;
       }
-      const pair = fields ? {host: String(fields.get("host")).trim(), code: String(fields.get("code"))} : saved;
+      const pair = deviceKey && initial ? {...initial, host:host || address} : fields ? {host: String(fields.get("host")).trim(), code: String(fields.get("code"))} : saved;
       if (!pair) return;
-      if (fields && password !== fields.get("repeat")) {
+      if (!deviceKey && fields && password !== fields.get("repeat")) {
         status("Passphrases must match.");
         return;
       }
@@ -69,16 +80,22 @@ export function Companion() {
         }
         next.pending = saved.pending;
       }
+      next.name = initial?.name;
       const text = await seal(next, password);
       if (generation.current !== id) return;
       localStorage.setItem(cache, text);
+      if (deviceKey) localStorage.setItem("ledgerly.active", cache);
       pass.current = password;
+      setEditing(false);
       setStored(true);
       setSaved(next);
       setPairing(false);
+      if (deviceKey && firstConnection.current && next.full && !next.pending?.length) setLive(true);
+      firstConnection.current = false;
       status(next.pending?.length ? "Changes pending · review purchases below" : "Up to date");
     } catch {
       if (generation.current !== id) return;
+      firstConnection.current = false;
       status(fields ? (pairing ? "Could not pair. Check the Wi-Fi, address, code and device storage." :
         "Could not unlock this copy. Check the passphrase.") : "Offline · showing last saved forecast");
     } finally {
@@ -112,13 +129,14 @@ export function Companion() {
   useEffect(() => {
     if (!saved || pairing || live) return;
     const sync = () => { if (!document.hidden) void run(); };
-    if (message.startsWith("Offline copy")) sync();
+    if (message.startsWith("Offline copy") || (initial && !started.current)) {started.current = true; sync();}
     const timer = window.setInterval(sync, 120000);
     window.addEventListener("online", sync);
     return () => { clearInterval(timer); window.removeEventListener("online", sync); };
-  }, [saved, pairing, live]);
+  }, [saved, pairing, live, address]);
 
   useEffect(() => {
+    if (deviceKey) return;
     let timer: ReturnType<typeof setTimeout>;
     const hide = () => {
       clearTimeout(timer);
@@ -143,12 +161,19 @@ export function Companion() {
       </div>
       {saved ? <Button variant="outline" aria-label="Lock" onClick={lock}><LockKeyhole /></Button> : <Smartphone />}
     </header>
+    {home && <div className="mb-4 flex justify-between text-sm font-semibold text-primary">
+      <button disabled={busy} onClick={home}>‹ Desktops</button>
+      {saved && <button onClick={()=>setEditing(!editing)}>{address} · Edit</button>}
+    </div>}
+    {editing && <form className="mb-4 flex gap-2" onSubmit={e=>{e.preventDefault(); const ip=String(new FormData(e.currentTarget).get("ip")).trim(); setAddress(ip); void run(undefined,ip);}}>
+      <Input name="ip" aria-label="Desktop address" defaultValue={address} required/><Button disabled={busy}>Connect</Button>
+    </form>}
     {saved && !pairing ? <>
       {saved.full ? <div className="mb-5">
         <Button className="h-12 w-full" disabled={busy || !!saved.pending?.length} onClick={() => setLive(true)}>Open full Ledgerly</Button>
         <p className="mt-2 text-xs text-muted-foreground">{saved.pending?.length
           ? "Sync or discard pending categories first." : "Requires a connected desktop. Edits apply immediately."}</p>
-      </div> : <p className="mb-4 text-sm">For all features, start a FULL session on your PC and pair again.</p>}
+      </div> : <p className="mb-4 text-sm">For all features, pair a device with FULL access on your PC.</p>}
       <div className="rounded-3xl border bg-card p-4 shadow-card">
         <ForecastCard {...saved.forecast} selected={selected} onSelect={select} />
       </div>
@@ -175,9 +200,14 @@ export function Companion() {
           </Select>}
         </div>)}
       </details>}
-      <Button className="mt-2 w-full" disabled={busy} variant="ghost" onClick={() => {setPairing(true); status("");}}>Pair a new session</Button>
+      {!home && <Button className="mt-2 w-full" disabled={busy} variant="ghost" onClick={() => {setPairing(true); status("");}}>Pair a new session</Button>}
     </> : <form key={String(pairing)} ref={form} className="grid gap-4 rounded-3xl border bg-card p-5 text-sm shadow-card"
       onSubmit={event => {event.preventDefault(); void run(new FormData(event.currentTarget));}}>
+      {deviceKey ? <>
+        <p>Confirm your desktop address. You can edit it if your network changed.</p>
+        <Input aria-label="Desktop address" value={address} required onChange={event=>setAddress(event.target.value)} />
+        <Button type="submit" className="h-12" disabled={busy}>{busy ? "Connecting…" : "Connect desktop"}</Button>
+      </> : <>
       {pairing && <>
         <p>On trusted Wi-Fi, open Start Companion Sync on your PC. Enter the address and private session code shown there.</p>
         <label>Desktop IPv4<Input name="host" required placeholder="192.168.1.10" autoComplete="off" /></label>
@@ -187,12 +217,13 @@ export function Companion() {
       <label>Device passphrase<Input type="password" name="password" autoComplete="off" minLength={12} required placeholder="At least 12 characters" /></label>
       {pairing && <label>Repeat passphrase<Input type="password" name="repeat" autoComplete="off" required /></label>}
       <Button disabled={busy} type="submit">{busy ? "Working…" : pairing ? "Pair and save forecast" : "Unlock"}</Button>
+      </>}
       {saved && <Button variant="ghost" type="button" onClick={() => setPairing(false)} disabled={busy}>Cancel</Button>}
     </form>}
     <p role="status" className="my-3 text-center text-sm text-muted-foreground">{message}</p>
     {stored && <Button className="w-full" variant="ghost" disabled={busy} onClick={() => {
       if (!window.confirm("Remove the encrypted forecast and pairing from this device?")) return;
-      localStorage.removeItem(cache); setStored(false); lock();
+      localStorage.removeItem(cache); setStored(false); if (home) home(); else lock();
     }}>Forget this device</Button>}
   </main>;
 }

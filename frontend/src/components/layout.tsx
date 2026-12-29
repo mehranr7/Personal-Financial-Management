@@ -24,7 +24,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
 
-const nav = [
+export const nav = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/monthly-plan", label: "Monthly cash flow", icon: Calculator },
   { to: "/what-if", label: "If I want to", icon: Sparkles },

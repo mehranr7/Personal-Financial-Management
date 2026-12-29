@@ -6,6 +6,8 @@ on:
     paths:
       - frontend/**
       - backend/app/companion.py
+      - backend/app/devices.py
+      - scripts/android_companion.py
       - .github/workflows/companion.yml
 permissions:
   contents: read
@@ -42,6 +44,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore optional persistent Android test signing identity
+        if: runner.os == 'Linux'
+        env:
+          DEBUG_STORE: ${{ secrets.LEDGERLY_ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [[ -n "$DEBUG_STORE" ]]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_STORE" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          else
+            echo 'Using a temporary debug key. Upgrades may require uninstalling the previous APK.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Android ARM64 test APK
         if: runner.os == 'Linux'
         run: |
@@ -51,12 +66,25 @@ jobs:
           npm run build:companion
           npm run native:icons
           npm run tauri -- android init --ci --skip-targets-install
+          python ../scripts/android_companion.py
           npm run native:android
-      - uses: actions/upload-artifact@v6
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" Ledgerly-Android-ARM64-debug.apk
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        id: apk
         with:
-          name: Ledgerly-${{ runner.os == 'Linux' && 'Android-ARM64-debug' || 'Windows' }}
-          path: |
-            frontend/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-            frontend/src-tauri/target/release/ledgerly-companion.exe
+          path: frontend/Ledgerly-Android-ARM64-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+      - if: runner.os == 'Linux'
+        run: echo '[Download Ledgerly for Android (.apk)](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'Windows'
+        with:
+          name: Ledgerly-Windows
+          path: frontend/src-tauri/target/release/ledgerly-companion.exe
           if-no-files-found: error
           retention-days: 7

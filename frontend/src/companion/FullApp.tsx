@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { LockKeyhole, ArrowLeft } from "lucide-react";
 import App from "@/App";
+import { MobileOverview, MobileShell } from "./MobileShell";
 import { connectDesktop } from "@/lib/api";
 import { desktopRequest, type Pair } from "./sync";
 
 export default function FullApp({host, code, close, lock}: Pair & {close: () => void; lock: () => void}) {
   const [client] = useState(() => new QueryClient({defaultOptions: {
-    queries: {retry: false, staleTime: 15000, refetchOnWindowFocus: false},
+    queries: {retry: false, staleTime: 15000, refetchOnWindowFocus: false, refetchInterval: 60000},
     mutations: {retry: false},
   }}));
   const [ready, setReady] = useState(false);
@@ -25,7 +26,7 @@ export default function FullApp({host, code, close, lock}: Pair & {close: () => 
       } catch {
         const message = options.method && options.method !== "GET"
           ? "Connection lost. Check the desktop before repeating the change."
-          : "Start FULL on your PC and check the connection, or return to the offline forecast.";
+          : "Check Paired devices on your PC, or return to the offline forecast.";
         if (open) setWarning(message);
         throw Error(message);
       }
@@ -35,11 +36,11 @@ export default function FullApp({host, code, close, lock}: Pair & {close: () => 
   }, [client, host, code]);
   return <div className="mobile-ledger">
     <div className="sticky top-0 z-30 flex h-12 items-center justify-between bg-[#102f32] px-4 text-sm font-semibold text-white">
-      <button className="flex h-full items-center gap-2" onClick={close}><ArrowLeft size={17} />Companion</button>
-      <span className="text-xs text-teal-100">Live ledger</span>
+      <button className="flex h-full items-center gap-2" onClick={close}><ArrowLeft size={17} />Devices</button>
+      <span className="text-sm font-bold tracking-tight">Ledgerly</span>
       <button className="flex h-full items-center gap-2" onClick={lock}><LockKeyhole size={16}/>Lock</button>
     </div>
     {warning && <p className="bg-amber-50 p-3 text-sm text-amber-900" role="alert">{warning}</p>}
-    {ready && <QueryClientProvider client={client}><MemoryRouter><App /></MemoryRouter></QueryClientProvider>}
+    {ready && <QueryClientProvider client={client}><MemoryRouter><App Home={MobileOverview} Layout={MobileShell}/></MemoryRouter></QueryClientProvider>}
   </div>;
 }

@@ -66,12 +66,43 @@ async fn fetch_forecast(host: String, request: String) -> Result<String, String>
         .ok_or_else(|| "Check your desktop, network and pairing code.".into())
 }
 
+#[cfg(target_os = "android")]
+struct DevicePlugin(tauri::plugin::PluginHandle<tauri::Wry>);
+
+#[tauri::command]
+async fn device_action(app: tauri::AppHandle, action: String) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        if !matches!(action.as_str(), "unlock" | "scan") {
+            return Err("Unsupported action".into());
+        }
+        let response: std::collections::HashMap<String, String> = app.state::<DevicePlugin>().0
+            .run_mobile_plugin(&action, std::collections::HashMap::<String, String>::new())
+            .map_err(|_| "Authentication or scan cancelled".to_string())?;
+        response.get("value").cloned().ok_or_else(|| "No result".to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, action);
+        Err("Only available on Android".into())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("ledger-device")
+        .setup(|app, api| {
+            use tauri::Manager;
+            app.manage(DevicePlugin(api.register_android_plugin("app.ledgerly.companion", "LedgerDevice")?));
+            Ok(())
+        }).build());
+    builder
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![fetch_forecast, pick_statements, save_report])
+        .invoke_handler(tauri::generate_handler![fetch_forecast, pick_statements, save_report, device_action])
         .run(tauri::generate_context!())
         .expect("Unable to start Ledgerly Companion");
 }

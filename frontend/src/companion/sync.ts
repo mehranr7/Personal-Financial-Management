@@ -7,7 +7,7 @@ export type Review = {
   rows: {id: string; base: string; date: string; amount: string; name: string;
          current: string | null; editable: boolean}[];
 };
-export type Saved = Pair & { full?: boolean; revision: number; forecast: ForecastSnapshot; review?: Review; pending?: Edit[] };
+export type Saved = Pair & { name?: string; full?: boolean; revision: number; forecast: ForecastSnapshot; review?: Review; pending?: Edit[] };
 type Transport = (host: string, request: string) => Promise<string>;
 const enc = new TextEncoder();
 const random = (length: number) => crypto.getRandomValues(new Uint8Array(length));

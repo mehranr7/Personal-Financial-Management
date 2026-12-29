@@ -115,19 +115,32 @@ class Handler(socketserver.BaseRequestHandler):
             size = int(receive(4), 16)
             rpc = size == 65535
             full = getattr(self.server, "full", False)
-            if rpc and full:
+            registry = getattr(self.server, "registry", None)
+            if rpc and (full or registry):
                 size = int(receive(8), 16)
-                if size > 16777216:
+                if not 0 < size <= 16777216:
                     return
                 deadline = time.monotonic() + 30
             elif not 0 <= size <= 16384:
                 return
+            body = receive(size)
+            review = self.server.review
+            if registry:
+                device = registry.authenticate(request, body, rpc)
+                if device is None:
+                    return
+                secret, mode = device
+                full = mode == "FULL"
+                if mode == "VIEW":
+                    review = None
+            else:
+                secret = self.server.secret
             response = respond(
                 request,
-                self.server.secret,
-                body=receive(size),
-                review=self.server.review,
-                seen=self.server.seen,
+                secret,
+                body=body,
+                review=review,
+                seen=getattr(self.server, "seen", None),
                 full=full,
                 rpc=rpc,
             )
@@ -139,6 +152,13 @@ class Handler(socketserver.BaseRequestHandler):
 
 
 def main():
+    import os
+
+    if os.name == "nt":
+        from .devices import manage
+
+        manage()
+        return
     addresses = sorted(
         {
             ip

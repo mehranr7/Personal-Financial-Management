@@ -10,6 +10,9 @@ private-rules.json
 *.key
 *.pfx
 *.p12
+*.keystore
+*.jks
+*.apk
 credentials*.json
 secrets.*
 *.db

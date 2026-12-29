@@ -5,16 +5,15 @@ three permission levels. The browser preview uses only sample data.
 
 | PC selection | While connected | Offline |
 |---|---|---|
-| Enter | Twelve EUR forecast months | Saved forecast |
+| VIEW | Twelve EUR forecast months | Saved forecast |
 | EDIT | Forecast and limited purchase review | Forecast and queued category changes |
 | FULL | All desktop screens and live edits | Same offline features as EDIT |
 
 ## Full access
 
-After selecting the network, type **FULL** on the PC. Pair with the new code and
-tap **Open full Ledgerly**. For an existing pairing unlock first, then select
-**Pair a new session**. Sync or resolve pending edits before opening the live ledger.
-Use **More** for all pages. The **Companion** button returns to the offline snapshot.
+Select **FULL** in the Windows device manager when adding the phone. The Android app
+opens the live dashboard after a successful refresh. Sync or resolve pending edits first.
+Use **More** for all pages. The **Devices** button returns to the offline snapshot.
 
 Only select FULL for a device you control. Anyone with the session code can read
 private financial details, upload statements, run classification, modify settings,
@@ -34,28 +33,32 @@ private. Responses are limited to 16 MiB. Shorten report ranges if necessary.
 Backgrounding locks the app except during system file selection, which has a
 two-minute grace period.
 
-## Connect on trusted Wi-Fi
+## Pair Android and Windows on trusted Wi-Fi
 
-1. On a fresh checkout, install the locked dependencies as described in the README.
-   Existing installations should run `uv sync --locked --extra dev` in backend.
-2. Run **Start Companion Sync.cmd** on Windows. The launcher starts Ledgerly and
-   the separate publisher. Choose the PC's private Wi-Fi IPv4 address. Leave the main
-   finance API on loopback. Only the publisher listens on TCP 47831. If prompted by
-   Windows Firewall allow access only on your trusted private network.
-3. Press Enter for forecast only, **FULL** for live access, or **EDIT** to review up to
-   40 purchases. This creates a verified SQLite backup under backend/data/backups
-   before sharing merchant labels, dates, amounts and expense categories. Backups
-   contain personal data. Protect them like the original database.
-4. Open the installed companion and enter the IP and random session code shown on
-   the PC. Set a separate strong device passphrase of at least 12 characters.
-   Do not send anyone the pairing code. All holders have the selected permissions.
-5. The app refreshes on unlock, reconnect and every two minutes while visible.
-   Check the snapshot time. If offline, the last saved copy remains available.
-   Backgrounding locks the app. **Forget this device** deletes the local encrypted
-   copy and unsent changes. It does not revoke the code on the PC.
-6. Stop the publisher with Ctrl+C to revoke the session for all devices. A restart
-   produces a new code. Unlock and choose **Pair a new session**. Pending changes
-   require EDIT on the same ledger. A forgotten passphrase cannot be recovered.
+1. Install the locked backend dependencies with `uv sync --locked --extra dev` in backend.
+   Open **Start Companion Sync.cmd**. Check the suggested private IPv4 address.
+   Keep the main finance API on loopback. Only the publisher uses TCP 47831.
+   If a firewall prompt appears, restrict access to your trusted private network.
+2. Enter a unique device name and choose VIEW, EDIT or FULL. Select **Add and pair**.
+   A verified financial backup is created before enabling the first write-capable session
+   in each run. Keep backups private.
+3. On Android 11 or later choose **Unlock Ledgerly**. Use a strong biometric supported
+   by the phone or the system PIN, pattern or password. A pre-existing passphrase
+   cache requires one migration unlock. Choose **Scan desktop QR**, scan the QR from
+   Windows, check the suggested address and connect. Anyone with the QR can use that
+   session. Its window closes after 90 seconds but its secret stays valid until revoked.
+4. Unlock again after backgrounding. Ledgerly remembers the last device. Switch via
+   Devices and Desktops. To change network addresses, pause the publisher, select the
+   address on Windows, restart sync, and edit the address on the phone.
+5. Closing the manager pauses access. Reopen it to resume saved devices. Use **Revoke**
+   to block future requests for a particular QR. In-flight changes may still complete.
+   Removing a local copy on Android discards unsent edits and does not revoke the QR.
+   Revoking on Windows cannot delete offline copies. Give each phone its own QR.
+6. Windows stores device keys protected by current-user DPAPI in data/companion-devices.db.
+   Device names and last connection times are local metadata. Android stores a random
+   vault secret wrapped by a user-authenticated Android Keystore key. Loss of that key
+   or uninstalling the app may require clearing app data and rescanning a QR.
+   Other desktop platforms retain the temporary command-line publisher.
 
 ## Data and conflict rules
 
@@ -79,8 +82,7 @@ The protocol uses a random session secret, separate HMAC-derived keys, fresh req
 challenges, authenticated requests and AES-GCM for edits and replies. The client
 encrypts the cache and pairing credentials with a passphrase-derived key using
 PBKDF2-SHA256 and a random salt. The cache uses app WebView local storage.
-There is no hardware-backed key vault, per-device revocation, remote wipe or
-independent security audit. Use on a trusted network only. Do not expose the port
+Hardware backing depends on the device. There is no remote wipe or independent security audit. Use on a trusted network only. Do not expose the port
 to the internet. This test build is unsuitable for production distribution.
 
 ## Build and verification
@@ -92,11 +94,13 @@ For the browser demo open /companion.html on the Vite dev server.
 
 The Ledgerly Companion workflow runs on relevant pushes to feature/cross-platform
 or manually. Artifacts expire in seven days. The Android ARM64 APK is debug-signed
-on an ephemeral runner. Different signing keys may require uninstalling an older
-test version. Sync all edits before uninstalling. Windows outputs a standalone
+on the runner. Download the single APK directly from the workflow run summary.
+For consistent test updates, configure the optional GitHub Actions secret
+`LEDGERLY_ANDROID_DEBUG_KEYSTORE` as Base64 of a dedicated Android debug keystore
+(alias androiddebugkey, standard debug passwords). Never use a production key.
+Without this secret, different signing keys may require uninstalling an older version. Sync all edits before uninstalling. Windows outputs a standalone
 companion executable for machines with WebView2. No signing keys are stored in Git.
 
 Before a release, verify cold start, rotation, accessibility, lock on background,
 poor connectivity, conflicting edits, lost acknowledgments and offline restart on
-physical devices. Add durable device identities, per-device revocation and release
-signing before wider rollout. iOS and macOS remain untested.
+physical devices. Use production signing and review the pairing protocol before wider rollout. iOS and macOS remain untested.
