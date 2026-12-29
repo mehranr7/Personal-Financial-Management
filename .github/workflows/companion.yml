@@ -1,0 +1,62 @@
+name: Ledgerly Companion
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/cross-platform]
+    paths:
+      - frontend/**
+      - backend/app/companion.py
+      - .github/workflows/companion.yml
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - name: Windows companion
+        if: runner.os == 'Windows'
+        run: npm run native:desktop
+      - uses: actions/setup-java@v5
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android ARM64 test APK
+        if: runner.os == 'Linux'
+        run: |
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          test -d "$NDK_HOME"
+          rustup target add aarch64-linux-android
+          npm run build:companion
+          npm run native:icons
+          npx --no-install tauri android init --ci --skip-targets-install
+          npm run native:android
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Ledgerly-${{ runner.os == 'Linux' && 'Android-ARM64-debug' || 'Windows' }}
+          path: |
+            frontend/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+            frontend/src-tauri/target/release/ledgerly-companion.exe
+          if-no-files-found: error
+          retention-days: 7

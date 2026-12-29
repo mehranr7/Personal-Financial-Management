@@ -1,49 +1,73 @@
-# Desktop and mobile roadmap
+# Ledgerly Companion
 
-## Decision
+Ledgerly desktop remains the accounting authority. The installed Tauri client displays
+twelve EUR forecast months and optionally queues category changes. Imports, payments,
+budgets, classification and forecast computation still run on the PC. This is a companion,
+with a smaller feature set than desktop. The browser preview uses only sample data.
 
-Keep React and TypeScript for shared views, with separate layouts for touch and desktop.
-Target Tauri 2 for installed clients on Windows and Android first. Validate device quality
-before committing to other targets. The current web client stays usable throughout.
-FastAPI and SQLite on desktop remain the accounting authority. Keep imports, training
-and prediction there while the mobile client displays the last synchronized results.
-This keeps a single implementation of refunds, splits, recurring payments and forecasts.
-The trade-off is that an offline edit must wait for reconciliation before the forecast
-can include it. Show pending changes and the last successful refresh explicitly.
+## Connect on trusted Wi-Fi
 
-## First slice
+1. On a fresh checkout, install the locked dependencies as described in the README.
+   Existing installations should run `uv sync --locked --extra dev` in backend.
+2. Run **Start Companion Sync.cmd** on Windows. The launcher starts Ledgerly and
+   the separate publisher. Choose the PC's private Wi-Fi IPv4 address. Leave the main
+   finance API on loopback. Only the publisher listens on TCP 47831. If prompted by
+   Windows Firewall allow access only on your trusted private network.
+3. Press Enter for forecast only. Optionally type **EDIT** to allow reviewing up to
+   40 purchases. This creates a verified SQLite backup under backend/data/backups
+   before sharing merchant labels, dates, amounts and expense categories. Backups
+   contain personal data. Protect them like the original database.
+4. Open the installed companion and enter the IP and random session code shown on
+   the PC. Set a separate strong device passphrase of at least 12 characters.
+   Do not send anyone the pairing code. All holders have the selected permissions.
+5. The app refreshes on unlock, reconnect and every two minutes while visible.
+   Check the snapshot time. If offline, the last saved copy remains available.
+   Backgrounding locks the app. **Forget this device** deletes the local encrypted
+   copy and unsent changes. It does not revoke the code on the PC.
+6. Stop the publisher with Ctrl+C to revoke the session for all devices. A restart
+   produces a new code. Unlock and choose **Pair a new session**. Pending changes
+   require EDIT on the same ledger. A forgotten passphrase cannot be recovered.
 
-The recurring costs page uses a touch card below 640 CSS pixels and the existing table
-on larger screens. Both use the same selected month and server values. The standalone
-preview uses the same card with synthetic data. It has no persistence or sync.
+## Data and conflict rules
 
-From frontend, run `npm ci`, `npm test`, `npm run build` and `npm run build:companion`.
-Serve the isolated output with `python -m http.server 4180 --bind 127.0.0.1 --directory companion-preview/dist`
-and open [the preview](http://127.0.0.1:4180/companion.html). It needs no finance API.
-The regular Vite dev server also serves [the sample](http://127.0.0.1:5173/companion.html).
+The publisher fetches forecasts from the fixed local API without proxies or redirects.
+The read-only projection includes monthly totals, never payment names. Amounts are
+decimal strings. Null means unavailable. Scheduled payments are included in fixed
+costs. Surplus is monthly net flow, not an account balance.
 
-The v1 reader projects one to twelve ordered EUR months into a display-only summary.
-Amounts stay decimal strings. Null means unavailable. The field `amount` is the remaining
-scheduled amount, already included in fixed costs. Surplus is monthly net flow, not
-an account balance. Never include merchant names, payment details or raw imports.
-Even aggregated totals are private. The reader validates shape only and supplies no authentication.
+EDIT prioritizes uncategorized purchases, then recent purchases. Only finalized EUR
+expenses without splits are offered. The device saves pending choices with the snapshot.
+On refresh the publisher checks the stored revision under a SQLite write lock, then
+uses the desktop manual categorization function. Existing manual choices, confirmed
+payment classifications, matched refunds and splits are protected. Changed, removed
+or unavailable entries stay pending as conflicts. Discard a conflict to keep the PC
+version. Refresh the desktop page to see updates. Category changes do not create
+merchant rules. A change can reach the PC before its acknowledgment returns.
 
-## Implementation gates
+## Boundaries
 
-1. Build a minimal [Tauri shell](https://v2.tauri.app/start/prerequisites/) with bundled
-   assets and no remote content. Test cold launch in airplane mode, back navigation,
-   screen reader, large text, narrow screens and month switching on physical Android
-   and Windows. Keep the web fallback until both pass. No native build ships yet.
-2. Add device pairing with explicit approval on both devices, revocation and authenticated
-   encrypted transport using maintained libraries. Keep the finance API on loopback.
-   Store keys in platform secure storage. Do not copy a live SQLite file between devices.
-3. Ship read-only snapshots first. Add source revision, generation time and schema version.
-   Reject stale or incompatible snapshots and atomically replace a local encrypted cache.
-   Test interruptions, restart, device removal, rollback and lost devices.
-4. Add offline category edits through an outbox with stable operation IDs and base revisions.
-   Deduplicate retries, retain tombstones and surface concurrent manual changes for review.
-   Protect splits and never let automatic labels override manual choices. Test two peers
-   reconnecting in either order before adding other writes.
-5. Add native CI targets and signing outside the source tree. Evaluate iOS on macOS.
-   Move individual financial functions to a shared core only if offline recomputation is
-   needed and cross-runtime fixtures match down to the last decimal.
+The protocol uses a random session secret, separate HMAC-derived keys, fresh request
+challenges, authenticated requests and AES-GCM for edits and replies. The client
+encrypts the cache and pairing credentials with a passphrase-derived key using
+PBKDF2-SHA256 and a random salt. The cache uses app WebView local storage.
+There is no hardware-backed key vault, per-device revocation, remote wipe or
+independent security audit. Use on a trusted network only. Do not expose the port
+to the internet. This test build is unsuitable for production distribution.
+
+## Build and verification
+
+From frontend run `npm ci`, `npm test`, `npm run build` and `npm run build:companion`.
+Use `npm run native:desktop` with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+The companion build uses a separate output directory and generated icons.
+For the browser demo open /companion.html on the Vite dev server.
+
+The Ledgerly Companion workflow runs on relevant pushes to feature/cross-platform
+or manually. Artifacts expire in seven days. The Android ARM64 APK is debug-signed
+on an ephemeral runner. Different signing keys may require uninstalling an older
+test version. Sync all edits before uninstalling. Windows outputs a standalone
+companion executable for machines with WebView2. No signing keys are stored in Git.
+
+Before a release, verify cold start, rotation, accessibility, lock on background,
+poor connectivity, conflicting edits, lost acknowledgments and offline restart on
+physical devices. Add durable device identities, per-device revocation and release
+signing before wider rollout. iOS and macOS remain untested.

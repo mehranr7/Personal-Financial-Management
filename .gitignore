@@ -61,6 +61,8 @@ secrets.*
 !/backend/tests/fixtures/revolut.csv
 *.json
 !/frontend/package.json
+!/frontend/src-tauri/tauri.conf.json
+!/frontend/companion-icon.svg
 !/frontend/package-lock.json
 !/frontend/tsconfig*.json
 *.safetensors

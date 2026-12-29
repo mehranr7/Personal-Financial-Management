@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from "react";
+import { LockKeyhole, RefreshCw, Smartphone } from "lucide-react";
+import { Button, Input, Select } from "@/components/ui";
+import { formatMoney } from "@/lib/utils";
+import { ForecastCard } from "./ForecastCard";
+import { refresh, seal, unlock, type Saved } from "./sync";
+
+declare global {
+  interface Window {
+    __TAURI__?: { core: { invoke: (name: string, args: Record<string, string>) => Promise<string> } };
+  }
+}
+
+const cache = "ledgerly.forecast.v1";
+const fetchSnapshot = (host: string, request: string) =>
+  window.__TAURI__!.core.invoke("fetch_forecast", {host, request});
+
+export function Companion() {
+  const [saved, setSaved] = useState<Saved>();
+  const [selected, select] = useState("");
+  const [stored, setStored] = useState(() => !!localStorage.getItem(cache));
+  const [pairing, setPairing] = useState(!stored);
+  const [message, status] = useState("");
+  const [busy, setBusy] = useState(false);
+  const active = useRef(false);
+  const generation = useRef(0);
+  const pass = useRef("");
+  const form = useRef<HTMLFormElement>(null);
+
+  function lock() {
+    generation.current++;
+    pass.current = "";
+    setSaved(undefined);
+    setPairing(!localStorage.getItem(cache));
+    form.current?.reset();
+    status("");
+  }
+
+  async function run(fields?: FormData) {
+    if (active.current) return;
+    active.current = true;
+    setBusy(true);
+    const id = generation.current;
+    try {
+      const password = fields ? String(fields.get("password")) : pass.current;
+      if (fields && !pairing) {
+        const previous = await unlock(localStorage.getItem(cache)!, password);
+        if (generation.current !== id) return;
+        pass.current = password;
+        setSaved(previous);
+        status("Offline copy · checking desktop");
+        return;
+      }
+      const pair = fields ? {host: String(fields.get("host")).trim(), code: String(fields.get("code"))} : saved;
+      if (!pair) return;
+      if (fields && password !== fields.get("repeat")) {
+        status("Passphrases must match.");
+        return;
+      }
+      const next = await refresh(pair, fetchSnapshot, saved?.revision, fields ? [] : saved?.pending);
+      if (fields && saved?.pending?.length) {
+        if (!next.review || !saved.pending.every(edit => next.review?.rows.some(row => row.id === edit.id))) {
+          status("Pending purchases not found. Pair with the same desktop in EDIT mode.");
+          return;
+        }
+        next.pending = saved.pending;
+      }
+      const text = await seal(next, password);
+      if (generation.current !== id) return;
+      localStorage.setItem(cache, text);
+      pass.current = password;
+      setStored(true);
+      setSaved(next);
+      setPairing(false);
+      status(next.pending?.length ? "Changes pending · review purchases below" : "Up to date");
+    } catch {
+      if (generation.current !== id) return;
+      status(fields ? (pairing ? "Could not pair. Check the Wi-Fi, address, code and device storage." :
+        "Could not unlock this copy. Check the passphrase.") : "Offline · showing last saved forecast");
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function queue(id: string, base: string, choice: string) {
+    if (!saved || active.current) return;
+    const pending = (saved.pending ?? []).filter(e => e.id !== id);
+    if (choice) pending.push({id, base, choice});
+    const next = {...saved, pending};
+    active.current = true;
+    setBusy(true);
+    const session = generation.current;
+    try {
+      const text = await seal(next, pass.current);
+      if (session !== generation.current) return;
+      localStorage.setItem(cache, text);
+      setSaved(next);
+      status(pending.length ? "Saved locally · sync pending" : "Pending change removed");
+    } catch {
+      status("Could not save your change on this device.");
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!saved || pairing) return;
+    const sync = () => { if (!document.hidden) void run(); };
+    if (message.startsWith("Offline copy")) sync();
+    const timer = window.setInterval(sync, 120000);
+    window.addEventListener("online", sync);
+    return () => { clearInterval(timer); window.removeEventListener("online", sync); };
+  }, [saved, pairing]);
+
+  useEffect(() => {
+    const hide = () => { if (document.hidden) lock(); };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, []);
+
+  return <main className="mx-auto max-w-md px-4 py-8">
+    <header className="mb-5 flex items-center justify-between">
+      <div><p className="eyebrow">Ledgerly · Companion</p>
+        <h1 className="mt-1 text-2xl font-bold">{pairing ? "Pair desktop" : saved ? "Monthly outlook" : "Unlock forecast"}</h1>
+      </div>
+      {saved ? <Button variant="outline" aria-label="Lock" onClick={lock}><LockKeyhole /></Button> : <Smartphone />}
+    </header>
+    {saved && !pairing ? <>
+      <div className="rounded-3xl border bg-card p-4 shadow-card">
+        <ForecastCard {...saved.forecast} selected={selected} onSelect={select} />
+      </div>
+      <p className="mt-4 text-sm">Desktop snapshot · {new Date(saved.revision).toLocaleString()}</p>
+      <Button className="mt-4 w-full" disabled={busy} onClick={() => run()}><RefreshCw />{saved.pending?.length ? "Sync changes" : "Refresh now"}</Button>
+      {saved.review && <details className="mt-4 rounded-2xl border bg-card p-4">
+        <summary className="cursor-pointer font-semibold">Review purchases · {saved.review.rows.length}</summary>
+        <p className="my-3 text-xs">Up to 40 purchases, uncategorized first. Changes sync automatically while open. Forecasts update after sync.</p>
+        {saved.pending?.map(edit => <div key={edit.id} className="mb-2 rounded-xl bg-secondary p-3 text-sm">
+          {saved.review?.conflicts.includes(edit.id) ? "Desktop changed · kept desktop choice" : "Pending"}
+          {" · "}{saved.review?.rows.find(r => r.id === edit.id)?.name ?? "Unavailable purchase"}
+          {" → "}{saved.review?.choices[edit.choice] ?? "Removed category"}
+          <Button type="button" disabled={busy} variant="ghost" onClick={() => queue(edit.id, edit.base, "")}>Discard</Button>
+        </div>)}
+        {saved.review.rows.map(row => <div key={row.id} className="border-t py-3 text-sm">
+          <div className="flex justify-between gap-2"><strong className="break-all">{row.name}</strong>{formatMoney(row.amount)}</div>
+          <div className="mb-2 text-xs text-muted-foreground">{row.date} · {row.current ?? "Uncategorized"}</div>
+          {row.editable && !saved.review?.conflicts.includes(row.id) && <Select
+            aria-label={"Category for " + row.name} disabled={busy}
+            value={saved.pending?.find(e => e.id === row.id)?.choice ?? ""}
+            onChange={event => queue(row.id, row.base, event.target.value)}>
+            <option value="">Keep desktop category</option>
+            {Object.entries(saved.review!.choices).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </Select>}
+        </div>)}
+      </details>}
+      <Button className="mt-2 w-full" disabled={busy} variant="ghost" onClick={() => {setPairing(true); status("");}}>Pair a new session</Button>
+    </> : <form key={String(pairing)} ref={form} className="grid gap-4 rounded-3xl border bg-card p-5 text-sm shadow-card"
+      onSubmit={event => {event.preventDefault(); void run(new FormData(event.currentTarget));}}>
+      {pairing && <>
+        <p>On trusted Wi-Fi, open Start Companion Sync on your PC. Enter the address and private session code shown there.</p>
+        <label>Desktop IPv4<Input name="host" required placeholder="192.168.1.10" autoComplete="off" /></label>
+        <label>Pairing code<Input name="code" type="password" autoComplete="off" required /></label>
+        <p>Choose a separate passphrase for this device. You will need it to open the encrypted offline copy.</p>
+      </>}
+      <label>Device passphrase<Input type="password" name="password" autoComplete="off" minLength={12} required placeholder="At least 12 characters" /></label>
+      {pairing && <label>Repeat passphrase<Input type="password" name="repeat" autoComplete="off" required /></label>}
+      <Button disabled={busy} type="submit">{busy ? "Working…" : pairing ? "Pair and save forecast" : "Unlock"}</Button>
+      {saved && <Button variant="ghost" type="button" onClick={() => setPairing(false)} disabled={busy}>Cancel</Button>}
+    </form>}
+    <p role="status" className="my-3 text-center text-sm text-muted-foreground">{message}</p>
+    {stored && <Button className="w-full" variant="ghost" disabled={busy} onClick={() => {
+      if (!window.confirm("Remove the encrypted forecast and pairing from this device?")) return;
+      localStorage.removeItem(cache); setStored(false); lock();
+    }}>Forget this device</Button>}
+  </main>;
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ForecastCard } from "./ForecastCard";
+import { Companion } from "./Companion";
 import { readForecast } from "./forecast";
 import "../index.css";
 
@@ -25,4 +26,4 @@ function Preview() {
   </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<Preview />);
+createRoot(document.getElementById("root")!).render(window.__TAURI__ ? <Companion /> : <Preview />);

@@ -11,6 +11,7 @@ dependencies = [
   "accelerate>=1.10,<2",
   "alembic>=1.14,<2",
   "bitsandbytes>=0.48,<1",
+  "cryptography>=46,<50",
   "fastapi>=0.115,<1",
   "hdbscan>=0.8.40,<1",
   "pandas>=2.2,<3",
