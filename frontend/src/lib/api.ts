@@ -26,6 +26,13 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/$/, "");
 
+type PairedTransport = (path: string, options: RequestInit) => Promise<Response>;
+let paired: PairedTransport | undefined;
+export function connectDesktop(transport: PairedTransport) {
+  paired = transport;
+  return () => { if (paired === transport) paired = undefined; };
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -45,7 +52,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    if (window.__TAURI__) {
+      if (!paired) throw Error("Unlock and connect to your desktop.");
+      response = await paired(path, options);
+    } else {
+      response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    }
   } catch (error) {
     throw new ApiError(error instanceof Error ? error.message : "Unable to reach the local API", 0);
   }
@@ -108,6 +120,8 @@ export const api = {
     request<import("@/types/finance").MonthlyFinancePlan>("/forecast-settings", { method: "PUT", body: JSON.stringify(values) }),
   exportMonthPlan: (month: string, through?: string, includeDetails = false) =>
     `${API_BASE}/monthly-report/export${params({ month, through, include_details: includeDetails })}`,
+  reportData: (month: string, through: string, includeDetails: boolean) =>
+    request<unknown>(`/monthly-report/export${params({month, through, include_details: includeDetails})}`),
   saveCommitmentSchedule: (id: string, values: Record<string, unknown>) =>
     request<RecurringPayment>(`/recurring-payments/${encodeURIComponent(id)}/schedule`, { method: "PUT", body: JSON.stringify(values) }),
   accounts: () => request<Account[]>("/accounts"),

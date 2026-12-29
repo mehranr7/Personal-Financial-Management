@@ -1,3 +1,4 @@
+import { saveReport } from "@/companion/files";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpDown, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Minus } from "lucide-react";
 import { useState } from "react";
@@ -848,6 +849,9 @@ function LivingCategories({ selected, categoryTotals, baselineMonths, onChange }
 function ExportReport({ month }: { month: string }) {
   const [through, setThrough] = useState(month);
   const [includeDetails, setIncludeDetails] = useState(false);
+  const download = useMutation({
+    mutationFn: async () => saveReport(await api.reportData(month, through, includeDetails)),
+  });
   const maxMonth = monthAtOffset(month, 23);
   const valid = through >= month && through <= maxMonth;
   return <Card className="p-5 sm:p-6">
@@ -861,7 +865,10 @@ function ExportReport({ month }: { month: string }) {
       <input className="mt-1" type="checkbox" checked={includeDetails} onChange={(event) => setIncludeDetails(event.target.checked)} />
       <span>Include private details<span className="block text-xs text-muted-foreground">Adds transaction descriptions, IDs and original category and commitment names.</span></span>
     </label>
-    {valid ? <a className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90" href={api.exportMonthPlan(month, through, includeDetails)}><ArrowDownToLine className="size-4" />Download JSON</a>
+    {valid && window.__TAURI__ ? <>
+      <Button disabled={download.isPending} onClick={() => download.mutate()}><ArrowDownToLine className="size-4" />Save JSON</Button>
+      <span role="status">{download.isError ? "Unable to save report." : download.data}</span>
+    </> : valid ? <a className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90" href={api.exportMonthPlan(month, through, includeDetails)}><ArrowDownToLine className="size-4" />Download JSON</a>
       : <p role="status" className="text-sm text-muted-foreground">Choose a range from one to 24 months.</p>}
   </Card>;
 }

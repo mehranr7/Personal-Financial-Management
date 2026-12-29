@@ -107,7 +107,7 @@ export function AppLayout() {
       {menuOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[min(82vw,320px)] bg-[#102f32] p-5 shadow-2xl animate-fade-up">
+          <aside className="absolute inset-y-0 left-0 flex w-[min(82vw,320px)] flex-col bg-[#102f32] p-5 shadow-2xl animate-fade-up">
             <div className="flex items-center justify-between"><Brand /><Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white" onClick={() => setMenuOpen(false)}><X className="size-5" /></Button></div>
             <Navigation onNavigate={() => setMenuOpen(false)} />
           </aside>

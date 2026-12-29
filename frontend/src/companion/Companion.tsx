@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { pickingFile } from "./files";
 import { LockKeyhole, RefreshCw, Smartphone } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { formatMoney } from "@/lib/utils";
@@ -12,10 +13,12 @@ declare global {
 }
 
 const cache = "ledgerly.forecast.v1";
+const FullApp = lazy(() => import("./FullApp"));
 const fetchSnapshot = (host: string, request: string) =>
   window.__TAURI__!.core.invoke("fetch_forecast", {host, request});
 
 export function Companion() {
+  const [live, setLive] = useState(false);
   const [saved, setSaved] = useState<Saved>();
   const [selected, select] = useState("");
   const [stored, setStored] = useState(() => !!localStorage.getItem(cache));
@@ -28,6 +31,7 @@ export function Companion() {
   const form = useRef<HTMLFormElement>(null);
 
   function lock() {
+    setLive(false);
     generation.current++;
     pass.current = "";
     setSaved(undefined);
@@ -106,19 +110,31 @@ export function Companion() {
   }
 
   useEffect(() => {
-    if (!saved || pairing) return;
+    if (!saved || pairing || live) return;
     const sync = () => { if (!document.hidden) void run(); };
     if (message.startsWith("Offline copy")) sync();
     const timer = window.setInterval(sync, 120000);
     window.addEventListener("online", sync);
     return () => { clearInterval(timer); window.removeEventListener("online", sync); };
-  }, [saved, pairing]);
+  }, [saved, pairing, live]);
 
   useEffect(() => {
-    const hide = () => { if (document.hidden) lock(); };
+    let timer: ReturnType<typeof setTimeout>;
+    const hide = () => {
+      clearTimeout(timer);
+      if (!document.hidden) return;
+      if (pickingFile()) timer = setTimeout(lock, 120000);
+      else lock();
+    };
     document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", hide); };
   }, []);
+
+  if (live && saved?.full) return <Suspense fallback={<p role="status">Opening ledger…</p>}>
+    <FullApp host={saved.host} code={saved.code} lock={lock} close={() => {
+      setLive(false); void run();
+    }} />
+  </Suspense>;
 
   return <main className="mx-auto max-w-md px-4 py-8">
     <header className="mb-5 flex items-center justify-between">
@@ -128,6 +144,11 @@ export function Companion() {
       {saved ? <Button variant="outline" aria-label="Lock" onClick={lock}><LockKeyhole /></Button> : <Smartphone />}
     </header>
     {saved && !pairing ? <>
+      {saved.full ? <div className="mb-5">
+        <Button className="h-12 w-full" disabled={busy || !!saved.pending?.length} onClick={() => setLive(true)}>Open full Ledgerly</Button>
+        <p className="mt-2 text-xs text-muted-foreground">{saved.pending?.length
+          ? "Sync or discard pending categories first." : "Requires a connected desktop. Edits apply immediately."}</p>
+      </div> : <p className="mb-4 text-sm">For all features, start a FULL session on your PC and pair again.</p>}
       <div className="rounded-3xl border bg-card p-4 shadow-card">
         <ForecastCard {...saved.forecast} selected={selected} onSelect={select} />
       </div>

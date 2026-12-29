@@ -17,6 +17,37 @@ def test_reject_unknown_device_before_fetch():
     load.assert_not_called()
 
 
+def test_full_session_routes_match_desktop_and_reject_unlisted_operations():
+    import re
+
+    from app.api import router
+    from app.companion_full import ALLOWED, forward
+
+    covered = set()
+    for route in router.routes:
+        path = route.path.removeprefix("/api")
+        if path.startswith("/reviews"):
+            continue
+        pattern = re.sub(r"\{[^}]+\}", ":id", path).lstrip("/")
+        for verb in route.methods:
+            assert ALLOWED[verb].fullmatch("/" + pattern.replace(":id", "example-id")), route.path
+            covered.add((verb, pattern))
+    from app.companion_full import ROUTES
+
+    assert covered == {(verb, path) for verb, entries in ROUTES.items() for path in entries.split()}
+    for path in (
+        "//other",
+        "/../admin",
+        "/transactions/%2e%2e",
+        "/transactions/abc\n",
+        "/openapi.json",
+    ):
+        with pytest.raises(ValueError):
+            forward({"path": path, "method": "GET"})
+    with pytest.raises(ValueError):
+        forward({"path": "/transactions", "method": "DELETE"})
+
+
 def test_projection_removes_metadata_and_binds_the_challenge():
     secret = bytes(range(16))
     challenge = bytes(range(16, 32))

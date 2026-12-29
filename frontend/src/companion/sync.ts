@@ -7,7 +7,7 @@ export type Review = {
   rows: {id: string; base: string; date: string; amount: string; name: string;
          current: string | null; editable: boolean}[];
 };
-export type Saved = Pair & { revision: number; forecast: ForecastSnapshot; review?: Review; pending?: Edit[] };
+export type Saved = Pair & { full?: boolean; revision: number; forecast: ForecastSnapshot; review?: Review; pending?: Edit[] };
 type Transport = (host: string, request: string) => Promise<string>;
 const enc = new TextEncoder();
 const random = (length: number) => crypto.getRandomValues(new Uint8Array(length));
@@ -24,11 +24,45 @@ async function sign(secret: ArrayBuffer, data: BufferSource) {
   return crypto.subtle.sign("HMAC", key, data);
 }
 
-export async function refresh(pair: Pair, transport: Transport, previous = 0, pending: Edit[] = []): Promise<Saved> {
+function keys(pair: Pair) {
   const code = pair.code.replace(/[-\s]/g, "");
   if (!/^[\da-f]{32}$/i.test(code)) throw Error("Enter all 32 characters of the pairing code.");
   const secret = Uint8Array.from(code.match(/../g)!, b => parseInt(b, 16)).buffer;
   const derive = (label: string) => sign(secret, enc.encode("ledgerly/v1/" + label));
+  return {code, derive};
+}
+
+export async function desktopRequest(pair: Pair, transport: Transport, path: string, options: RequestInit) {
+  const {derive} = keys(pair);
+  const nonce = random(16), iv = random(12);
+  let body = options.body;
+  let boundary: string | undefined;
+  if (body instanceof FormData) {
+    const form = new Response(body);
+    boundary = form.headers.get("content-type")?.split("boundary=")[1];
+    body = pack(new Uint8Array(await form.arrayBuffer()));
+  }
+  const payload = enc.encode(JSON.stringify({method: options.method ?? "GET", path, body, boundary}));
+  const key = await crypto.subtle.importKey("raw", await derive("input"), "AES-GCM", false, ["encrypt"]);
+  const encrypted = await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: nonce}, key, payload);
+  const bytes = new Uint8Array(encrypted.byteLength + iv.length);
+  bytes.set(iv); bytes.set(new Uint8Array(encrypted), iv.length);
+  const packet = pack(bytes);
+  if (packet.length > 16777216) throw Error("Select at most 8 MiB of statements.");
+  const signed = new Uint8Array(16 + packet.length);
+  signed.set(nonce); signed.set(enc.encode(packet), 16);
+  const mac = await sign(await derive("rpc"), signed);
+  const request = hex(nonce) + hex(new Uint8Array(mac)) + "ffff" + packet.length.toString(16).padStart(8, "0") + packet;
+  const result = unpack(await transport(pair.host, request));
+  const output = await crypto.subtle.importKey("raw", await derive("output"), "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: result.slice(0, 12), additionalData: nonce},
+    output, result.slice(12));
+  const response = JSON.parse(new TextDecoder().decode(plain));
+  return new Response(response.status === 204 ? null : JSON.stringify(response.body), {status: response.status});
+}
+
+export async function refresh(pair: Pair, transport: Transport, previous = 0, pending: Edit[] = []): Promise<Saved> {
+  const {code, derive} = keys(pair);
   const nonce = random(16);
   let body = "";
   if (pending.length) {
@@ -51,7 +85,7 @@ export async function refresh(pair: Pair, transport: Transport, previous = 0, pe
   const review: Review | undefined = data.review;
   if (pending.length && !review) throw Error("Desktop did not confirm edits");
   return {host: pair.host, code, revision: data.revision, forecast: readForecast(data),
-    review, pending: pending.filter(e => review?.conflicts.includes(e.id))};
+    full: data.full === true, review, pending: pending.filter(e => review?.conflicts.includes(e.id))};
 }
 
 async function storageKey(password: string, salt: BufferSource) {

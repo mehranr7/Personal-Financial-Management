@@ -3,7 +3,7 @@ name = "ledgerly-companion"
 version = "0.1.0"
 description = "Local Ledgerly forecast companion"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.94"
 
 [lib]
 name = "app_lib"
@@ -13,4 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = "2.8.1"
 
 [dependencies]
+base64 = "0.23"
 tauri = "2.13.1"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"

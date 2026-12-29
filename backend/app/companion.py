@@ -36,19 +36,27 @@ def key(secret, purpose):
     return hmac.digest(secret, b"ledgerly/v1/" + purpose, hashlib.sha256)
 
 
-def respond(request, secret, load=load_forecast, *, body=b"", review=None, seen=None):
+def respond(
+    request, secret, load=load_forecast, *, body=b"", review=None, seen=None, full=False, rpc=False
+):
     if len(request) != 96:
         return None
     packet = bytes.fromhex(request.decode("ascii"))
     challenge, tag = packet[:16], packet[16:]
     if not hmac.compare_digest(
-        tag, hmac.digest(key(secret, b"request"), challenge + body, "sha256")
+        tag, hmac.digest(key(secret, b"rpc" if rpc else b"request"), challenge + body, "sha256")
     ):
         return None
     if seen is not None:
         if challenge in seen:
             return None
         seen.add(challenge)
+    if rpc:
+        if not full:
+            return None
+        from .companion_full import exchange
+
+        return exchange(body, challenge, key(secret, b"input"), key(secret, b"output"))
     edits = []
     if body:
         packet = bytes.fromhex(body.decode("ascii"))
@@ -80,6 +88,8 @@ def respond(request, secret, load=load_forecast, *, body=b"", review=None, seen=
     }
     if details is not None:
         content["review"] = details
+    if full:
+        content["full"] = True
     iv = secrets.token_bytes(12)
     sealed = AESGCM(key(secret, b"forecast")).encrypt(iv, json.dumps(content).encode(), challenge)
     return base64.b64encode(iv + sealed)
@@ -103,7 +113,14 @@ class Handler(socketserver.BaseRequestHandler):
 
             request = receive(96)
             size = int(receive(4), 16)
-            if not 0 <= size <= 16384:
+            rpc = size == 65535
+            full = getattr(self.server, "full", False)
+            if rpc and full:
+                size = int(receive(8), 16)
+                if size > 16777216:
+                    return
+                deadline = time.monotonic() + 30
+            elif not 0 <= size <= 16384:
                 return
             response = respond(
                 request,
@@ -111,8 +128,11 @@ class Handler(socketserver.BaseRequestHandler):
                 body=receive(size),
                 review=self.server.review,
                 seen=self.server.seen,
+                full=full,
+                rpc=rpc,
             )
             if response:
+                self.request.settimeout(30)
                 self.request.sendall(response)
         except (OSError, ValueError, KeyError, TypeError, InvalidTag):
             return
@@ -141,7 +161,10 @@ def main():
         server.review = None
         print("Optional: share categories and up to 40 purchases (merchant, date and amount).")
         print("Anyone with the code can then change eligible categories. A backup will be made.")
-        if input("Type EDIT to enable this, or Enter for forecast only: ").strip() == "EDIT":
+        print("FULL grants all paired devices access to private data, imports, edits and deletion.")
+        mode = input("FULL for all features, EDIT for categories, Enter for forecasts: ").strip()
+        server.full = mode == "FULL"
+        if mode in {"EDIT", "FULL"}:
             from .companion_edits import backup, exchange
 
             backup()

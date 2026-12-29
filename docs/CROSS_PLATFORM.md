@@ -1,9 +1,38 @@
 # Ledgerly Companion
 
-Ledgerly desktop remains the accounting authority. The installed Tauri client displays
-twelve EUR forecast months and optionally queues category changes. Imports, payments,
-budgets, classification and forecast computation still run on the PC. This is a companion,
-with a smaller feature set than desktop. The browser preview uses only sample data.
+Ledgerly desktop remains the accounting authority. The installed Tauri client offers
+three permission levels. The browser preview uses only sample data.
+
+| PC selection | While connected | Offline |
+|---|---|---|
+| Enter | Twelve EUR forecast months | Saved forecast |
+| EDIT | Forecast and limited purchase review | Forecast and queued category changes |
+| FULL | All desktop screens and live edits | Same offline features as EDIT |
+
+## Full access
+
+After selecting the network, type **FULL** on the PC. Pair with the new code and
+tap **Open full Ledgerly**. For an existing pairing unlock first, then select
+**Pair a new session**. Sync or resolve pending edits before opening the live ledger.
+Use **More** for all pages. The **Companion** button returns to the offline snapshot.
+
+Only select FULL for a device you control. Anyone with the session code can read
+private financial details, upload statements, run classification, modify settings,
+and delete records permitted by the desktop UI. The launcher backs up the database
+once before starting an EDIT or FULL session. Stop the session if a code is exposed.
+
+Full mode uses the bundled React screens with an in-memory navigation and query
+cache. Its encrypted requests are restricted to a list of desktop API operations on
+loopback. Live edits are immediate. A lost reply can mean the edit already succeeded.
+Check the desktop before retrying. Refresh other open views to see changes. If the
+PC is off, use the offline companion. The live ledger has no offline write queue.
+
+Choose CSV or ZIP files totaling at most 8 MiB per mobile import. The device sends
+generic filenames. The preview and confirmation run on the PC. Save JSON opens
+the system file picker. Saved reports are ordinary, unencrypted files. Keep them
+private. Responses are limited to 16 MiB. Shorten report ranges if necessary.
+Backgrounding locks the app except during system file selection, which has a
+two-minute grace period.
 
 ## Connect on trusted Wi-Fi
 
@@ -13,7 +42,7 @@ with a smaller feature set than desktop. The browser preview uses only sample da
    the separate publisher. Choose the PC's private Wi-Fi IPv4 address. Leave the main
    finance API on loopback. Only the publisher listens on TCP 47831. If prompted by
    Windows Firewall allow access only on your trusted private network.
-3. Press Enter for forecast only. Optionally type **EDIT** to allow reviewing up to
+3. Press Enter for forecast only, **FULL** for live access, or **EDIT** to review up to
    40 purchases. This creates a verified SQLite backup under backend/data/backups
    before sharing merchant labels, dates, amounts and expense categories. Backups
    contain personal data. Protect them like the original database.
