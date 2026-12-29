@@ -98,6 +98,7 @@ function BudgetEditor({ editor, month, categories, onClose, onSaved }: {
     const targetMonth = editSource ? sourceMonth : month;
     if (editor.kind === "total") await api.saveBudgetLimit(targetMonth, { amount, repeat_monthly: repeat });
     else await api.saveBudget({
+      sync_version: editor.source?.sync_version,
       id: editSource ? editor.source?.id : undefined, month: targetMonth, category_id: categoryId, amount,
       currency: editor.source?.currency ?? "EUR", repeat_monthly: repeat, rollover: editor.source?.rollover,
     });

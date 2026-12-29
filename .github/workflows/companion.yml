@@ -1,0 +1,90 @@
+name: Ledgerly Companion
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feature/cross-platform]
+    paths:
+      - frontend/**
+      - backend/app/companion.py
+      - backend/app/devices.py
+      - scripts/android_companion.py
+      - .github/workflows/companion.yml
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - name: Windows companion
+        if: runner.os == 'Windows'
+        run: npm run native:desktop
+      - uses: actions/setup-java@v5
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore optional persistent Android test signing identity
+        if: runner.os == 'Linux'
+        env:
+          DEBUG_STORE: ${{ secrets.LEDGERLY_ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [[ -n "$DEBUG_STORE" ]]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_STORE" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          else
+            echo 'Using a temporary debug key. Upgrades may require uninstalling the previous APK.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Android ARM64 test APK
+        if: runner.os == 'Linux'
+        run: |
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          test -d "$NDK_HOME"
+          rustup target add aarch64-linux-android
+          npm run build:companion
+          npm run native:icons
+          npm run tauri -- android init --ci --skip-targets-install
+          python ../scripts/android_companion.py
+          npm run native:android
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" Ledgerly-Android-ARM64-debug.apk
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        id: apk
+        with:
+          path: frontend/Ledgerly-Android-ARM64-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+      - if: runner.os == 'Linux'
+        run: echo '[Download Ledgerly for Android (.apk)](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'Windows'
+        with:
+          name: Ledgerly-Windows
+          path: frontend/src-tauri/target/release/ledgerly-companion.exe
+          if-no-files-found: error
+          retention-days: 7

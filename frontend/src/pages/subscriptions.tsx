@@ -3,6 +3,7 @@ import { CalendarClock, Check, ChevronRight, CreditCard, Pause, Pencil, RefreshC
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
+import { ForecastCard } from "@/companion/ForecastCard";
 import { monthLabel } from "@/components/month-picker";
 import { CommitmentDialog } from "@/components/commitment-dialog";
 import { CashbackLabel, CashbackList } from "@/components/cashback";
@@ -118,7 +119,7 @@ export function SubscriptionsPage() {
           <div className="mb-3"><p className="eyebrow">Confirmed</p><h2 className="section-title mt-1">Active recurring costs</h2></div>
           <Card className="divide-y overflow-hidden">
             {active.map((item) => <SubscriptionRow key={item.id} item={item}
-              onPause={() => update.mutate({ id: item.id, values: { active: false } })}
+              onPause={() => update.mutate({ id: item.id, values: { active: false, sync_version: item.sync_version } })}
               onRemove={() => askToRemove(item)} />)}
           </Card>
         </section>
@@ -130,7 +131,7 @@ export function SubscriptionsPage() {
             <span>{recurringName(item)}</span>
             <div className="flex items-center gap-2">
               <Button type="button" size="sm" variant="outline" disabled={update.isPending}
-                onClick={() => update.mutate({ id: item.id, values: { active: true } })}>Resume</Button>
+                onClick={() => update.mutate({ id: item.id, values: { active: true, sync_version: item.sync_version } })}>Resume</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => askToRemove(item)}>Delete</Button>
             </div>
           </li>)}
@@ -143,7 +144,7 @@ export function SubscriptionsPage() {
             {archived.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
               <span>{recurringName(item)} · <Money value={recurringAmount(item)} currency={item.currency} /></span>
               <Button type="button" size="sm" variant="outline" disabled={update.isPending}
-                onClick={() => update.mutate({ id: item.id, values: { active: true } })}>Restore</Button>
+                onClick={() => update.mutate({ id: item.id, values: { active: true, sync_version: item.sync_version } })}>Restore</Button>
             </li>)}
           </ul>
         </details>
@@ -178,7 +179,7 @@ function RecurringCostForecast() {
         <h2 className="section-title">Fixed and variable costs by month</h2>
         <p className="mt-1 text-sm text-muted-foreground">Full-month totals include booked spending and the forecast for the rest of the month.</p>
       </div>
-      <Select className="w-auto" aria-label="Forecast range" value={months} onChange={(event) => setMonths(Number(event.target.value))}>
+      <Select className="w-auto max-w-full" aria-label="Forecast range" value={months} onChange={(event) => setMonths(Number(event.target.value))}>
         <option value={6}>6 months including this month</option>
         <option value={12}>12 months including this month</option>
       </Select>
@@ -187,7 +188,10 @@ function RecurringCostForecast() {
     {forecast.isError && <ErrorNotice error={forecast.error} title="Couldn’t load the recurring forecast" />}
     {selected && <>
       <div className="mt-4 grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="min-w-0 overflow-x-auto">
+        <div className="min-w-0 sm:hidden">
+          <ForecastCard months={rows} selected={selected.month} onSelect={setSelectedMonth} currency={currency} />
+        </div>
+        <div className="hidden min-w-0 overflow-x-auto sm:block">
           <table className="w-full min-w-[17rem] text-xs sm:text-sm" aria-label="Monthly spending forecast">
             <thead className="border-b text-xs text-muted-foreground">
               <tr>

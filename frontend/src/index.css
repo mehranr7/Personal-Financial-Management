@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+.mobile-ledger header.sticky { top: 3rem; }
+.mobile-ledger main { min-width: 0; overflow-wrap: anywhere; }
+.mobile-ledger .page-grid { grid-template-columns: minmax(0, 1fr); }
+.mobile-ledger .page-grid > * { min-width: 0; }
+.mobile-ledger nav.fixed { bottom: max(.75rem, env(safe-area-inset-bottom)); }
+
 :root {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   color: hsl(var(--foreground));

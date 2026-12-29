@@ -361,6 +361,7 @@ def test_fixed_interval_commitment_exposes_zero_remaining():
         metadata_json={"schedule": "days", "end_mode": "installments", "remaining_installments": 0},
     )
     saved = _recurring_out(payment)
+    assert saved["sync_version"] is None
     assert saved["cadence"] == "every 28 days"
     assert saved["end_mode"] == "installments"
     assert saved["remaining_installments"] == 0
@@ -377,6 +378,7 @@ def test_rename_commitment_normalizes_legacy_unknown_end():
         )
         db.add(payment)
         db.flush()
+        assert _recurring_out(payment)["sync_version"]
         assert _recurring_out(payment)["end_mode"] == "open"
 
         updated = save_commitment_schedule(

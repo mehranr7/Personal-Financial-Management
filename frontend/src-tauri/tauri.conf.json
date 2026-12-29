@@ -1,0 +1,32 @@
+{
+  "productName": "Ledgerly Companion",
+  "version": "0.1.0",
+  "identifier": "app.ledgerly.companion",
+  "build": {
+    "frontendDist": "../companion-preview/dist",
+    "beforeBuildCommand": "npm run build:companion"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Ledgerly Companion",
+        "url": "companion.html",
+        "width": 460,
+        "height": 810,
+        "useHttpsScheme": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://ipc.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "android": { "minSdkVersion": 30 },
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}

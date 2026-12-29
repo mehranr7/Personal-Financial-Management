@@ -18,6 +18,7 @@ const WhatIfPage = lazy(() => import("@/pages/what-if").then((module) => ({ defa
 const ForecastSettingsPage = lazy(() => import("@/pages/monthly-plan").then((module) => ({ default: module.ForecastSettingsPage })));
 const ImportsPage = lazy(() => import("@/pages/imports").then((module) => ({ default: module.ImportsPage })));
 const NotFoundPage = lazy(() => import("@/pages/not-found").then((module) => ({ default: module.NotFoundPage })));
+const Devices = lazy(() => import("@/pages/devices"));
 
 function PageFallback() {
   return (
@@ -28,12 +29,14 @@ function PageFallback() {
   );
 }
 
-export default function App() {
+export default function App({Layout = AppLayout, Home = OverviewPage as React.ComponentType}: {
+  Layout?: React.ComponentType; Home?: React.ComponentType;
+}) {
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<OverviewPage />} />
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
           <Route path="transactions" element={<TransactionsPage />} />
           <Route path="categories" element={<CategoriesPage />} />
           <Route path="categories/:categoryId" element={<CategoryDetailPage />} />
@@ -48,6 +51,7 @@ export default function App() {
           <Route path="forecast-settings" element={<ForecastSettingsPage />} />
           <Route path="goals" element={<GoalsPage />} />
           <Route path="imports" element={<ImportsPage />} />
+          {Layout === AppLayout && <Route path="devices" element={<Devices />} />}
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

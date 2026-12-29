@@ -2,7 +2,15 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  ...(mode === "companion" ? {
+    base: "./",
+    publicDir: false as const,
+    build: {
+      outDir: "companion-preview/dist",
+      rolldownOptions: { input: path.resolve(import.meta.dirname, "companion.html") },
+    },
+  } : {}),
   plugins: [react()],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
@@ -21,4 +29,4 @@ export default defineConfig({
     setupFiles: "./src/test/setup.ts",
     css: true,
   },
-});
+}));

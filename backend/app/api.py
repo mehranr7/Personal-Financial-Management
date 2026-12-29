@@ -247,10 +247,20 @@ def _money(value: Decimal | None) -> str | None:
     return format(value, ".4f") if value is not None else None
 
 
+def _sync_version(row) -> str | None:
+    if row.updated_at is None or row.id is None:
+        return None
+    parts = [row.id, row.updated_at.replace(tzinfo=None)]
+    if isinstance(row, Transaction):
+        parts.extend(sorted((s.id, s.category_id, str(s.amount), s.memo) for s in row.splits))
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
 def _transaction_out(transaction: Transaction) -> dict[str, Any]:
     profile = merchant_profile(transaction.merchant)
     return {
         "id": transaction.id,
+        "sync_version": _sync_version(transaction),
         "account_id": transaction.account_id,
         "account_name": transaction.account.name,
         "institution": transaction.account.institution.value,
@@ -2313,6 +2323,7 @@ def _budget_out(db: Session, budget: Budget, month: date | None = None, totals: 
     spent = totals.get((budget.currency, budget.category_id), Decimal(0))
     return {
         "id": budget.id,
+        "sync_version": _sync_version(budget),
         "category_id": budget.category_id,
         "category_name": budget.category.name,
         "month": month.isoformat(),
@@ -2462,6 +2473,7 @@ def _goal_out(goal: SavingsGoal) -> dict[str, Any]:
     needed = (remaining / available_months).quantize(Decimal("0.01"), rounding=ROUND_CEILING) if available_months else None
     return {
         "id": goal.id,
+        "sync_version": _sync_version(goal),
         "name": goal.name,
         "target_amount": _money(goal.target_amount),
         "current_amount": _money(goal.current_amount),
@@ -2532,6 +2544,7 @@ def _recurring_out(payment: RecurringPayment) -> dict[str, Any]:
     )
     return {
         "id": payment.id,
+        "sync_version": _sync_version(payment),
         "merchant_id": payment.merchant_id,
         "merchant_name": payment.display_name,
         "display_name": payment.display_name,
@@ -2693,6 +2706,33 @@ def update_recurring_payment(
         payment.metadata_json = {key: value for key, value in payment.metadata_json.items() if key != "archived"}
     db.flush()
     return _recurring_out(payment)
+
+
+@router.post("/mobile/changes/{kind}/{identity}")
+def apply_mobile_edit(kind: str, identity: str, payload: dict[str, Any], db: Db):
+    from pydantic import ValidationError
+
+    handlers = {
+        "transactions": (Transaction, TransactionUpdate, update_transaction),
+        "budgets": (Budget, BudgetUpsert, update_budget),
+        "savings-goals": (SavingsGoal, SavingsGoalUpdate, update_savings_goal),
+        "recurring-payments": (RecurringPayment, RecurringPaymentUpdate, update_recurring_payment),
+    }
+    if kind not in handlers:
+        raise HTTPException(422, "Unsupported mobile edit")
+    model, schema, update = handlers[kind]
+    # Reserve the SQLite writer before reading, so the version check and edit are atomic.
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    row = db.get(model, identity)
+    if row is None or not payload.get("sync_version") or payload["sync_version"] != _sync_version(row):
+        raise HTTPException(409, "Desktop version kept")
+    try:
+        changes = schema.model_validate(payload)
+    except ValidationError as exc:
+        raise HTTPException(422, "Invalid mobile edit") from exc
+    if isinstance(changes, TransactionUpdate) and changes.remember_category:
+        raise HTTPException(422, "Merchant rules require a live connection")
+    return update(identity, changes, db)
 
 
 @router.delete("/recurring-payments/{payment_id}", status_code=status.HTTP_204_NO_CONTENT)
