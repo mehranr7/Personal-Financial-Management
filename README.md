@@ -52,6 +52,10 @@ Other currencies are not converted into EUR.
 On Windows, double-click **Start Ledgerly.cmd** in the project folder after the
 dependencies have been installed. It starts both local services and opens
 Ledgerly in your default browser. Launcher logs are stored in `backend/data`.
+Double-click **Stop Ledgerly.cmd** to shut down the desktop API, mobile sync and
+web server. Closing the browser alone leaves the services running. Paired devices
+are retained. If you started with custom ports, pass the same `-BackendPort` and
+`-FrontendPort` options when stopping.
 
 From the repository root:
 

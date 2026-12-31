@@ -12,11 +12,13 @@ export default defineConfig(({ mode }) => ({
     },
   } : {}),
   plugins: [react()],
+  optimizeDeps: { entries: ["index.html", "companion.html"] },
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
     port: 5173,
+    watch: { ignored: ["**/src-tauri/**", "**/companion-preview/dist/**"] },
     proxy: {
       "/api": {
         target: process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8000",

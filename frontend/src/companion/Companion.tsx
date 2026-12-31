@@ -222,7 +222,7 @@ function Session({cache = legacy, password: deviceKey, initial, home, lock: devi
         <Button type="submit" className="h-12" disabled={busy}>{busy ? "Connecting…" : "Connect desktop"}</Button>
       </> : <>
       {pairing && <>
-        <p>On trusted Wi-Fi, open Start Companion Sync on your PC. Enter the address and private session code shown there.</p>
+        <p>On trusted Wi-Fi, enter the address and private code from the command-line publisher. For Android, open Paired devices in Ledgerly on your PC and scan the QR with your phone.</p>
         <label>Desktop IPv4<Input name="host" required placeholder="192.168.1.10" autoComplete="off" /></label>
         <label>Pairing code<Input name="code" type="password" autoComplete="off" required /></label>
         <p>Choose a separate passphrase for this device. You will need it to open the encrypted offline copy.</p>
