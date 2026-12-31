@@ -217,6 +217,7 @@ def month_report(
     income_lookback_months: int | None = None, use_defaults: bool = False,
     include_commitment_names: bool = False,
     living_preview: dict | None = None,
+    performance: dict | None = None,
 ) -> dict:
     end = shift_month(month, 1)
     first_history = shift_month(min(month, today.replace(day=1)), -12)
@@ -567,7 +568,9 @@ def month_report(
         else None
     )
     living_detail = None
-    if not past and living_override is None and living_baseline is not None and history and regular_branches:
+    if not past and history and (performance is not None or (
+        living_override is None and living_baseline is not None and regular_branches
+    )):
         series = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
         for key in set(covered) | set(history) | {month}:
             for tx in allocations[key]:
@@ -583,7 +586,13 @@ def month_report(
         # A short gap can just mean no purchases. After a full week without
         # any bookings, include the unobserved days until the next import.
         through = today if latest and (today - latest).days < 7 else latest
-        if series and (included is None or included):
+        if performance is not None and series:
+            day = performance["day"]
+            visible = {key for key, values in series.items()
+                       if regular_activity(values, support_months, month, day)}
+            forecast_living(month, month.replace(day=day) if day else None, history,
+                            covered, spending_window, series, visible, performance)
+        if series and (included is None or included) and living_override is None and regular_branches:
             extra_living, living_detail = forecast_living(
                 month, through, history, covered, spending_window, series, active,
             )

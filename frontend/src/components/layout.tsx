@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
+  Activity,
   Lightbulb,
   Calculator,
   CircleDollarSign,
@@ -28,6 +29,7 @@ import { Button } from "@/components/ui";
 export const nav = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/monthly-plan", label: "Monthly cash flow", icon: Calculator },
+  { to: "/forecast-performance", label: "Forecast performance", icon: Activity },
   { to: "/what-if", label: "If I want to", icon: Sparkles },
   { to: "/transactions", label: "Transactions", icon: ReceiptText },
   { to: "/categories", label: "Categories & rules", icon: Tags },

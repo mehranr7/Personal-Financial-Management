@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import asyncio
 import logging
 import os
 import sqlite3
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from alembic.config import Config
 from fastapi import FastAPI, HTTPException, Request, Response
-from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from alembic import command
 
@@ -19,6 +20,7 @@ from .db import SessionLocal, engine
 from .devices import Registry, SyncManager
 from .seed import seed_categories
 from .services.categorization import enforce_multi_category_safety
+from .services.forecast_performance import record_today, watch_dates
 from .services.reconciliation import reconcile_financial_relationships
 from .services.taxonomy_upgrade import align_personal_categories
 
@@ -47,9 +49,13 @@ async def lifespan(_app: FastAPI):
             _app.state.sync.resume()
         except (OSError, sqlite3.Error, ValueError, RuntimeError):
             logging.getLogger(__name__).warning("Sync paused. Check Paired devices.")
+    watcher = asyncio.create_task(watch_dates(await asyncio.to_thread(record_today)))
     try:
         yield
     finally:
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
         if _app.state.sync:
             _app.state.sync.stop()
 

@@ -26,10 +26,10 @@ it("requires device unlock and opens a pairing with the scanned address", async 
   expect(invoke.mock.calls.map(x=>x[1].action)).toEqual(["unlock","scan"]);
 });
 
-it("keeps all 14 destinations available in the touch navigation", () => {
+it("keeps all 15 destinations available in the touch navigation", () => {
   vi.spyOn(window, "scrollTo").mockImplementation(()=>{});
   render(<MemoryRouter><MobileShell/></MemoryRouter>);
-  expect(new Set([...document.querySelectorAll("a")].map(a=>a.getAttribute("href"))).size).toBe(14);
+  expect(new Set([...document.querySelectorAll("a")].map(a=>a.getAttribute("href"))).size).toBe(15);
 });
 
 it("handles Android back inside the memory router before leaving the app", () => {

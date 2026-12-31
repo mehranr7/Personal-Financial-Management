@@ -13,6 +13,7 @@ const BudgetsPage = lazy(() => import("@/pages/budgets").then((module) => ({ def
 const SubscriptionsPage = lazy(() => import("@/pages/subscriptions").then((module) => ({ default: module.SubscriptionsPage })));
 const GoalsPage = lazy(() => import("@/pages/goals").then((module) => ({ default: module.GoalsPage })));
 const PlannerPage = lazy(() => import("@/pages/planner").then((module) => ({ default: module.PlannerPage })));
+const PerformancePage = lazy(() => import("@/pages/forecast-performance"));
 const MonthlyPlanPage = lazy(() => import("@/pages/monthly-plan").then((module) => ({ default: module.MonthlyPlanPage })));
 const WhatIfPage = lazy(() => import("@/pages/what-if").then((module) => ({ default: module.WhatIfPage })));
 const ForecastSettingsPage = lazy(() => import("@/pages/monthly-plan").then((module) => ({ default: module.ForecastSettingsPage })));
@@ -47,6 +48,7 @@ export default function App({Layout = AppLayout, Home = OverviewPage as React.Co
           <Route path="subscriptions" element={<SubscriptionsPage />} />
           <Route path="planner" element={<PlannerPage />} />
           <Route path="monthly-plan" element={<MonthlyPlanPage />} />
+          <Route path="forecast-performance" element={<PerformancePage />} />
           <Route path="what-if" element={<WhatIfPage />} />
           <Route path="forecast-settings" element={<ForecastSettingsPage />} />
           <Route path="goals" element={<GoalsPage />} />

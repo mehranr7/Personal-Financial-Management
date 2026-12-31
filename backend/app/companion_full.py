@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 ROUTES = {
     "GET": (
         "health ml/status dashboard/overview monthly-plan forecast-settings monthly-report/export "
+        "forecast-performance "
         "insights what-if transactions transactions/:id accounts accounts/:id categories "
         "categories/spending-tree categories/:id/insights category-rules analytics "
         "classification/merchant-queue planning/opportunities budgets budget-limit savings-goals "

@@ -37,6 +37,19 @@ def uuid4_str() -> str:
 Money = Numeric(19, 4, asdecimal=True)
 
 
+class ForecastSnapshot(Base):
+    __tablename__ = "forecast_snapshots"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    month: Mapped[date] = mapped_column(Date)
+    captured_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reason: Mapped[str] = mapped_column(String(40))
+    version: Mapped[str] = mapped_column(String(32))
+    latest: Mapped[date] = mapped_column(Date)
+    settings: Mapped[dict] = mapped_column(JSON)
+    prediction: Mapped[dict] = mapped_column(JSON)
+
+
 class Institution(str, enum.Enum):
     SPARKASSE = "sparkasse"
     REVOLUT = "revolut"

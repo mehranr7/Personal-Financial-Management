@@ -85,6 +85,7 @@ from .services.categorization import (
     is_multi_category_merchant,
     merchant_profile,
 )
+from .services.forecast_performance import after_import, performance
 from .services.imports import confirm_batch, create_preview
 from .services.category_review import category_reviews
 from .services.purchase_evidence import purchase_path
@@ -367,6 +368,13 @@ def ask_insights(db: Db, payload: InsightQuestion):
     result = answer(report, payload.question, payload.use_model)
     facts = {card["id"]: card["text"] for card in report["cards"]}
     return {**result, "facts": [facts[key] for key in result["ids"]]}
+
+
+@router.get("/forecast-performance")
+def forecast_performance(db: Db, month: str | None = None, day: int = 0):
+    if day not in (0, 1, 7, 14, 21):
+        raise HTTPException(422, "Invalid checkpoint")
+    return performance(db, _month_start(month), date.today(), day)
 
 
 @router.get("/monthly-plan")
@@ -2816,7 +2824,10 @@ def get_import(batch_id: str, db: Db) -> dict[str, Any]:
 @router.post("/imports/{batch_id}/confirm")
 def confirm_import(batch_id: str, db: Db) -> dict[str, Any]:
     try:
-        return confirm_batch(db, batch_id)
+        result = confirm_batch(db, batch_id)
+        if result.get("imported"):
+            after_import(db, batch_id)
+        return result
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:

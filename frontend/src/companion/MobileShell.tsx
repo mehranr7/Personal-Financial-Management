@@ -13,7 +13,7 @@ const labels = ["Home","Activity","Cash flow","Bills"];
 const sections = [
   ["Money", ["/accounts","/categories","/imports"]],
   ["Plan", ["/budgets","/goals","/planner","/what-if"]],
-  ["Understand", ["/analytics","/insights","/forecast-settings"]],
+  ["Understand", ["/analytics","/insights","/forecast-performance","/forecast-settings"]],
 ] as const;
 const item = (path: string) => nav.find(n => n.to === path)!;
 
