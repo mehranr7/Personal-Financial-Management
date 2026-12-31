@@ -354,6 +354,19 @@ def test_calendar_billing_lines_find_monthly_membership_despite_breaks_and_separ
         )
 
 
+def test_legacy_monthly_and_explicit_day_intervals_have_distinct_forecasts():
+    payment = RecurringPayment(
+        expected_amount=Decimal("13"), cadence_days=30, active=True, confirmed=True,
+        next_expected_date=date(2032, 6, 1), metadata_json={},
+    )
+    start, end = date(2032, 7, 1), date(2032, 8, 1)
+    assert _recurring_out(payment)["metadata"]["schedule"] == "calendar_monthly"
+    assert forecast_dates(payment, start, end) == [start]
+    payment.metadata_json = {"schedule": "days"}
+    assert _recurring_out(payment)["metadata"]["schedule"] == "days"
+    assert forecast_dates(payment, start, end) == [start, date(2032, 7, 31)]
+
+
 def test_fixed_interval_commitment_exposes_zero_remaining():
     payment = RecurringPayment(
         expected_amount=Decimal("12.49"),

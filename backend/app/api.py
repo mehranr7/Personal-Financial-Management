@@ -91,7 +91,7 @@ from .services.purchase_evidence import purchase_path
 from .taxonomy import ensure_category_path
 from .services.monthly import cash_effect as _cash_effect
 from .services.recurring_billing import monthly_billing_series
-from .services.monthly import category_path, commitment_end, month_report, monthly_balance_summary, shift_month, spending_category_group
+from .services.monthly import category_path, commitment_end, is_calendar_monthly, month_report, monthly_balance_summary, shift_month, spending_category_group
 from .services.monthly import period_totals as _period_totals
 from .services.monthly import spending_parts as _spending_parts
 from .services.spending_classifier import (
@@ -2534,8 +2534,7 @@ def _recurring_out(payment: RecurringPayment) -> dict[str, Any]:
     end_mode, end_date, remaining = commitment_end(settings)
     cadence = (
         "monthly"
-        if settings.get("schedule") == "calendar_monthly"
-        or ("schedule" not in settings and payment.cadence_days == 30)
+        if is_calendar_monthly(payment)
         else "quarterly"
         if 75 <= payment.cadence_days <= 110
         else "yearly"
@@ -2562,9 +2561,9 @@ def _recurring_out(payment: RecurringPayment) -> dict[str, Any]:
         "end_mode": end_mode,
         "end_date": end_date,
         "remaining_installments": remaining,
-        "metadata": payment.metadata_json,
-        "kind": payment.metadata_json.get("kind"),
-        "occurrences": payment.metadata_json.get("occurrences_paid"),
+        "metadata": {**settings, "schedule": "calendar_monthly" if is_calendar_monthly(payment) else "days"},
+        "kind": settings.get("kind"),
+        "occurrences": settings.get("occurrences_paid"),
     }
 
 
@@ -2593,7 +2592,7 @@ def _rent_candidate_already_scheduled(candidate: dict, payment: RecurringPayment
     if not accounts or candidate["currency"] != payment.currency or Decimal(candidate["expected_amount"]) != payment.expected_amount:
         return False
     settings = payment.metadata_json or {}
-    if settings.get("schedule") != "calendar_monthly" or not payment.next_expected_date:
+    if not is_calendar_monthly(payment) or not payment.next_expected_date:
         return False
     anchor = settings.get("anchor_day") or payment.next_expected_date.day
     for row in candidate["source_transactions"]:

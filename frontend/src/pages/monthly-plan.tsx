@@ -931,6 +931,7 @@ function Commitments({ initialSelection, clearInitialSelection }: { initialSelec
           <option value="calendar_monthly">Every calendar month</option><option value="days">After a fixed number of days</option>
         </Select></label>
         {schedule === "days" && <label className="text-sm">Days between payments<Input required type="number" min="1" max="730" value={cadence} onChange={(e) => setCadence(e.target.value)} /></label>}
+        {schedule === "days" && Number(cadence) === 30 && <p className="text-sm text-amber-800">A 30-day interval can charge twice in one month. Choose Every calendar month for one payment per month.</p>}
         <Button disabled={!name.trim() || create.isPending}>Add commitment</Button>
         {create.isError && <ErrorNotice error={create.error} />}
       </form>
@@ -1031,6 +1032,7 @@ function Schedule({ payment, onSaved }: { payment: RecurringPayment; onSaved: ()
       <option value="days">Fixed day interval</option><option value="calendar_monthly">Calendar monthly</option>
     </Select></label>
     {schedule === "days" && <label className="text-sm">Days between payments<Input type="number" min="1" max="730" required value={interval} onChange={(e) => setInterval(e.target.value)} /></label>}
+    {schedule === "days" && Number(interval) === 30 && <p className="text-sm text-amber-800">A 30-day interval can charge twice in one month. Choose Calendar monthly for one payment per month.</p>}
     {schedule === "calendar_monthly" && <label className="text-sm">Day of month<Input type="number" min="1" max="31" value={anchor} onChange={(e) => setAnchor(e.target.value)} /></label>}
     <label className="text-sm">End<Select value={endMode} onChange={(e) => setEndMode(e.target.value)}>
       <option value="open">Unlimited</option><option value="date">On a date</option><option value="installments">After remaining installments</option>

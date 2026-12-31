@@ -87,6 +87,12 @@ def commitment_end(settings: dict) -> tuple[str, str | None, int | None]:
     return mode, end_date if mode == "date" else None, remaining if mode == "installments" else None
 
 
+def is_calendar_monthly(payment: RecurringPayment) -> bool:
+    # Older records omitted the schedule. Respect explicit fixed intervals, even 30 days.
+    schedule = (payment.metadata_json or {}).get("schedule")
+    return schedule == "calendar_monthly" or (schedule is None and payment.cadence_days == 30)
+
+
 def forecast_dates(payment: RecurringPayment, start: date, end: date) -> list[date]:
     anchor = payment.next_expected_date
     if anchor is None or not payment.active or not payment.confirmed:
@@ -95,7 +101,7 @@ def forecast_dates(payment: RecurringPayment, start: date, end: date) -> list[da
     _, end_date, remaining = commitment_end(settings)
     if end_date:
         end = min(end, date.fromisoformat(end_date) + timedelta(days=1))
-    calendar_monthly = settings.get("schedule") == "calendar_monthly"
+    calendar_monthly = is_calendar_monthly(payment)
     offset = 0
     result = []
     while remaining is None or offset < remaining:
@@ -125,7 +131,7 @@ def _past_schedule_dates(payment: RecurringPayment, start: date) -> list[date]:
     dates = []
     offset = 1
     while True:
-        if settings.get("schedule") == "calendar_monthly":
+        if is_calendar_monthly(payment):
             month = shift_month(anchor, -offset)
             due = month.replace(day=min(settings.get("anchor_day") or anchor.day, monthrange(month.year, month.month)[1]))
         else:
@@ -511,9 +517,7 @@ def month_report(
                     if settings.get("kind")
                     in {"fixed_cost", "subscription", "installment", "recurring"}
                     else "recurring",
-                    "schedule": "calendar_monthly"
-                    if settings.get("schedule") == "calendar_monthly"
-                    else "days",
+                    "schedule": "calendar_monthly" if is_calendar_monthly(payment) else "days",
                     "cadence_days": payment.cadence_days,
                     "anchor_day": settings.get("anchor_day"),
                     "end_mode": end_mode,
